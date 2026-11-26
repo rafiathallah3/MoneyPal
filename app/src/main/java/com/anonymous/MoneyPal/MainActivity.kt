@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -94,6 +95,8 @@ import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import com.anonymous.MoneyPal.ui.theme.MoneyPalTheme
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -222,7 +225,7 @@ class MainActivity : ComponentActivity() {
                 if (!token.isNullOrBlank()) executeDriveOp(token)
                 else viewModel.showStatusMessage("Google Drive returned no access token.")
             }.onFailure { err ->
-                viewModel.showStatusMessage("Google Drive auth error: ${err.message}")
+                viewModel.showStatusMessage(formatDriveAuthError(err))
             }
         } else {
             viewModel.showStatusMessage("Google Drive authorization cancelled.")
@@ -343,6 +346,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun formatDriveAuthError(err: Throwable): String {
+        Log.e("MoneyPalDrive", "Google Drive authorization error (pkg=$packageName)", err)
+        val apiEx = err as? ApiException
+        return when (apiEx?.statusCode) {
+            CommonStatusCodes.DEVELOPER_ERROR, 28444 -> {
+                "Google OAuth not configured for $packageName. Verify Android OAuth Client ID (package + SHA-1), Drive API enabled, and Test User in Google Cloud Console."
+            }
+            CommonStatusCodes.NETWORK_ERROR -> {
+                "Google Drive auth failed: network error. Check your internet connection."
+            }
+            CommonStatusCodes.CANCELED -> {
+                "Google Drive authorization cancelled."
+            }
+            CommonStatusCodes.SIGN_IN_REQUIRED -> {
+                "Please sign in to a Google account on this device first."
+            }
+            else -> {
+                val codeInfo = apiEx?.let { " (code ${it.statusCode})" }.orEmpty()
+                "Google Drive auth failed$codeInfo: ${err.localizedMessage ?: "Unknown error"}"
+            }
+        }
+    }
+
     private fun startDriveAuth(op: PendingDriveOp) {
         pendingDriveOp = op
         val request = AuthorizationRequest.builder()
@@ -366,7 +392,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             .addOnFailureListener { err ->
-                viewModel.showStatusMessage("Google Drive auth failed: ${err.message}")
+                viewModel.showStatusMessage(formatDriveAuthError(err))
             }
     }
 
