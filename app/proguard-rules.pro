@@ -1,0 +1,3 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class com.anonymous.MoneyPal.data.remote.** { *; }
+-keep class com.anonymous.MoneyPal.data.local.** { *; }
