@@ -1,13 +1,9 @@
 package com.anonymous.MoneyPal.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -42,15 +38,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,11 +65,13 @@ import com.anonymous.MoneyPal.domain.SummaryMode
 import com.anonymous.MoneyPal.ui.components.MoneyPalMainHeader
 import com.anonymous.MoneyPal.ui.components.MoneyPalTransactionCard
 import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,9 +86,12 @@ fun RecordsScreen(
     onDeleteTransaction: (String) -> Unit
 ) {
     val mp = LocalMoneyPalColors.current
+    val scope = rememberCoroutineScope()
     var summaryMode by remember { mutableStateOf(SummaryMode.DAY) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var isListExpanded by remember { mutableStateOf(false) }
+    // 0f = collapsed (below summary card), 1f = expanded (flush below blue header)
+    val expandProgress = remember { Animatable(0f) }
+    var collapsedOffsetPx by remember { mutableFloatStateOf(1f) }
     var showDatePicker by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
 
@@ -137,267 +143,346 @@ fun RecordsScreen(
             onOpenDrawer = onOpenDrawer
         )
 
-        // Collapsible top section (expands transaction list when dragged up, matching index.tsx)
-        AnimatedVisibility(
-            visible = !isListExpanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            Column {
-                // Date Navigation Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = {
-                        selectedDate = when (summaryMode) {
-                            SummaryMode.DAY -> selectedDate.minusDays(1)
-                            SummaryMode.MONTH -> selectedDate.minusMonths(1)
-                            SummaryMode.YEAR -> selectedDate.minusYears(1)
-                            SummaryMode.ALL -> selectedDate
-                        }
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronLeft,
-                            contentDescription = "Previous",
-                            tint = mp.primary,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    Text(
-                        text = dateLabel,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = mp.primary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable(enabled = summaryMode == SummaryMode.DAY) {
-                                showDatePicker = true
-                            }
-                            .padding(vertical = 6.dp)
-                    )
-                    IconButton(onClick = {
-                        selectedDate = when (summaryMode) {
-                            SummaryMode.DAY -> selectedDate.plusDays(1)
-                            SummaryMode.MONTH -> selectedDate.plusMonths(1)
-                            SummaryMode.YEAR -> selectedDate.plusYears(1)
-                            SummaryMode.ALL -> selectedDate
-                        }
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = "Next",
-                            tint = mp.primary,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                }
-
-                // Spring-animated Day / Month / Year Mode Switcher
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = mp.card,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp)
-                ) {
+        // Top summary section + manually draggable white Transactions sheet
+        Layout(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            content = {
+                // Child 0: Top summary section (Date bar + Day/Month/Year switcher + Summary card)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Date Navigation Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        listOf(
-                            SummaryMode.DAY to t("summary.Day").ifBlank { "Day" },
-                            SummaryMode.MONTH to t("summary.Month").ifBlank { "Month" },
-                            SummaryMode.YEAR to t("summary.Year").ifBlank { "Year" }
-                        ).forEach { (mode, label) ->
-                            val isActive = summaryMode == mode
-                            val scale by animateFloatAsState(
-                                targetValue = if (isActive) 1.04f else 1f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "modeScale"
+                        IconButton(onClick = {
+                            selectedDate = when (summaryMode) {
+                                SummaryMode.DAY -> selectedDate.minusDays(1)
+                                SummaryMode.MONTH -> selectedDate.minusMonths(1)
+                                SummaryMode.YEAR -> selectedDate.minusYears(1)
+                                SummaryMode.ALL -> selectedDate
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronLeft,
+                                contentDescription = "Previous",
+                                tint = mp.primary,
+                                modifier = Modifier.size(30.dp)
                             )
+                        }
+                        Text(
+                            text = dateLabel,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = mp.primary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(enabled = summaryMode == SummaryMode.DAY) {
+                                    showDatePicker = true
+                                }
+                                .padding(vertical = 6.dp)
+                        )
+                        IconButton(onClick = {
+                            selectedDate = when (summaryMode) {
+                                SummaryMode.DAY -> selectedDate.plusDays(1)
+                                SummaryMode.MONTH -> selectedDate.plusMonths(1)
+                                SummaryMode.YEAR -> selectedDate.plusYears(1)
+                                SummaryMode.ALL -> selectedDate
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Next",
+                                tint = mp.primary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+
+                    // Spring-animated Day / Month / Year Mode Switcher
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = mp.card,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                SummaryMode.DAY to t("summary.Day").ifBlank { "Day" },
+                                SummaryMode.MONTH to t("summary.Month").ifBlank { "Month" },
+                                SummaryMode.YEAR to t("summary.Year").ifBlank { "Year" }
+                            ).forEach { (mode, label) ->
+                                val isActive = summaryMode == mode
+                                val scale by animateFloatAsState(
+                                    targetValue = if (isActive) 1.04f else 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    ),
+                                    label = "modeScale"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .scale(scale)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(if (isActive) mp.primary else Color.Transparent)
+                                        .clickable { summaryMode = mode }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isActive) Color.White else mp.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Exact Summary.tsx Card
+                    MoneyPalSummaryCard(
+                        summary = summary,
+                        currencySymbol = settings.currencySymbol,
+                        t = t
+                    )
+                }
+
+                // Child 1: Manually Draggable White Transactions Sheet (24dp top corners)
+                Surface(
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = mp.card,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Drag zone: handle bar + Transactions header row (drag only, no tap-to-expand)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    var velocityTracker = VelocityTracker()
+                                    var cumulativeDragY = 0f
+                                    var dragProgress = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            velocityTracker = VelocityTracker()
+                                            cumulativeDragY = 0f
+                                            dragProgress = expandProgress.value
+                                            scope.launch { expandProgress.stop() }
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            cumulativeDragY += dragAmount
+                                            velocityTracker.addPosition(
+                                                change.uptimeMillis,
+                                                Offset(0f, cumulativeDragY)
+                                            )
+                                            val travel = collapsedOffsetPx.coerceAtLeast(1f)
+                                            dragProgress = (dragProgress - dragAmount / travel)
+                                                .coerceIn(0f, 1f)
+                                            val targetSnap = dragProgress
+                                            scope.launch {
+                                                expandProgress.snapTo(targetSnap)
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val velocityY = velocityTracker.calculateVelocity().y
+                                            val target = when {
+                                                velocityY < -500f -> 1f
+                                                velocityY > 500f -> 0f
+                                                dragProgress >= 0.5f -> 1f
+                                                else -> 0f
+                                            }
+                                            scope.launch {
+                                                expandProgress.animateTo(
+                                                    targetValue = target,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            val target = if (dragProgress >= 0.5f) 1f else 0f
+                                            scope.launch {
+                                                expandProgress.animateTo(
+                                                    targetValue = target,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
+                        ) {
+                            // Drag handle bar (visual affordance only; dragging handled by parent)
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .scale(scale)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(if (isActive) mp.primary else Color.Transparent)
-                                    .clickable { summaryMode = mode }
-                                    .padding(vertical = 9.dp),
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp, bottom = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(48.dp)
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(mp.bar)
+                                )
+                            }
+
+                            // Transactions header + View All >
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = label,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isActive) Color.White else mp.textSecondary
+                                    text = t("transactions").ifBlank { "Transactions" },
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = mp.primary
                                 )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(onClick = onOpenAllTransactions)
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = t("view_all").ifBlank { "View All" },
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = mp.primary
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = mp.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Exact Summary.tsx Card
-                MoneyPalSummaryCard(
-                    summary = summary,
-                    currencySymbol = settings.currencySymbol,
-                    t = t
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Draggable White Transactions Sheet (24dp top corners)
-        Surface(
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = mp.card,
-            shadowElevation = 4.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Drag handle bar (tap or swipe up/down to expand/collapse)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures { _, dragAmount ->
-                                if (dragAmount < -14f) isListExpanded = true
-                                else if (dragAmount > 14f) isListExpanded = false
-                            }
-                        }
-                        .clickable { isListExpanded = !isListExpanded }
-                        .padding(top = 10.dp, bottom = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(48.dp)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(mp.bar)
-                    )
-                }
-
-                // Transactions header + View All >
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = t("transactions").ifBlank { "Transactions" },
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = mp.primary
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onOpenAllTransactions)
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = t("view_all").ifBlank { "View All" },
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = mp.primary
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = mp.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = t("no_transactions_for_this_summary_mode").ifBlank {
-                                    "No transactions for this period"
-                                },
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = mp.textSecondary,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = t("tap_add_button_to_add_first_transaction").ifBlank {
-                                    "Tap the + button to add your first transaction"
-                                },
-                                fontSize = 14.sp,
-                                color = mp.textSecondary.copy(alpha = 0.75f),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        if (summaryMode == SummaryMode.DAY) {
-                            items(filtered, key = { it.id }) { tx ->
-                                MoneyPalTransactionCard(
-                                    transaction = tx,
-                                    customCategories = customCategories,
-                                    currencySymbol = settings.currencySymbol,
-                                    languageCode = settings.languageCode,
-                                    onEdit = { onEditTransaction(tx) },
-                                    onDelete = { pendingDelete = tx }
-                                )
+                        if (filtered.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = t("no_transactions_for_this_summary_mode").ifBlank {
+                                            "No transactions for this period"
+                                        },
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = mp.textSecondary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = t("tap_add_button_to_add_first_transaction").ifBlank {
+                                            "Tap the + button to add your first transaction"
+                                        },
+                                        fontSize = 14.sp,
+                                        color = mp.textSecondary.copy(alpha = 0.75f),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         } else {
-                            grouped.forEach { (sectionTitle, list) ->
-                                item(key = "hdr_$sectionTitle") {
-                                    Text(
-                                        text = sectionTitle,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = mp.primary,
-                                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
-                                    )
-                                }
-                                items(list, key = { it.id }) { tx ->
-                                    MoneyPalTransactionCard(
-                                        transaction = tx,
-                                        customCategories = customCategories,
-                                        currencySymbol = settings.currencySymbol,
-                                        languageCode = settings.languageCode,
-                                        onEdit = { onEditTransaction(tx) },
-                                        onDelete = { pendingDelete = tx }
-                                    )
+                            LazyColumn(
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (summaryMode == SummaryMode.DAY) {
+                                    items(filtered, key = { it.id }) { tx ->
+                                        MoneyPalTransactionCard(
+                                            transaction = tx,
+                                            customCategories = customCategories,
+                                            currencySymbol = settings.currencySymbol,
+                                            languageCode = settings.languageCode,
+                                            onEdit = { onEditTransaction(tx) },
+                                            onDelete = { pendingDelete = tx }
+                                        )
+                                    }
+                                } else {
+                                    grouped.forEach { (sectionTitle, list) ->
+                                        item(key = "hdr_$sectionTitle") {
+                                            Text(
+                                                text = sectionTitle,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = mp.primary,
+                                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
+                                            )
+                                        }
+                                        items(list, key = { it.id }) { tx ->
+                                            MoneyPalTransactionCard(
+                                                transaction = tx,
+                                                customCategories = customCategories,
+                                                currencySymbol = settings.currencySymbol,
+                                                languageCode = settings.languageCode,
+                                                onEdit = { onEditTransaction(tx) },
+                                                onDelete = { pendingDelete = tx }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+        ) { measurables, constraints ->
+            val topPlaceable = measurables[0].measure(
+                constraints.copy(minHeight = 0)
+            )
+            val gapPx = 8.dp.roundToPx()
+            val expandedTop = gapPx
+            val collapsedTop = topPlaceable.height + gapPx
+            val travelPx = (collapsedTop - expandedTop).coerceAtLeast(1)
+            collapsedOffsetPx = travelPx.toFloat()
+
+            val sheetTop = (expandedTop + (1f - expandProgress.value) * travelPx)
+                .roundToInt()
+                .coerceIn(expandedTop, collapsedTop)
+            val sheetHeight = (constraints.maxHeight - sheetTop).coerceAtLeast(0)
+            val sheetPlaceable = measurables[1].measure(
+                constraints.copy(minHeight = sheetHeight, maxHeight = sheetHeight)
+            )
+
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                if (sheetTop > expandedTop) {
+                    topPlaceable.placeRelative(0, 0)
+                }
+                sheetPlaceable.placeRelative(0, sheetTop)
             }
         }
     }
