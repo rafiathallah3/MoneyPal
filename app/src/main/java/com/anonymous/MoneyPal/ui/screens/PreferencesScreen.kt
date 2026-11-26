@@ -685,12 +685,11 @@ private fun PreferenceRowCard(
 ) {
     val mp = LocalMoneyPalColors.current
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = mp.card,
         shadowElevation = 3.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier

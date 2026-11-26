@@ -181,6 +181,7 @@ fun RecordsScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable(enabled = summaryMode == SummaryMode.DAY) {
                                     showDatePicker = true
                                 }

@@ -363,7 +363,10 @@ fun BudgetScreen(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { setAsDefault = !setAsDefault }
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { setAsDefault = !setAsDefault }
+                            .padding(end = 8.dp)
                     ) {
                         Checkbox(checked = setAsDefault, onCheckedChange = { setAsDefault = it })
                         Text(

@@ -88,12 +88,12 @@ fun MoneyPalTransactionCard(
     var showImageModal by remember { mutableStateOf(false) }
 
     Surface(
+        onClick = { onEdit?.invoke() },
+        enabled = onEdit != null,
         shape = RoundedCornerShape(18.dp),
         color = cardTint,
         shadowElevation = 2.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(enabled = onEdit != null) { onEdit?.invoke() }
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
