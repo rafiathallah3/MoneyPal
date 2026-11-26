@@ -239,6 +239,12 @@ class MoneyPalViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setHasLaunched() {
+        viewModelScope.launch {
+            repository.setHasLaunched(true)
+        }
+    }
+
     suspend fun generateCsv(startDate: String?, endDate: String?): String {
         return repository.generateCsv(startDate, endDate)
     }

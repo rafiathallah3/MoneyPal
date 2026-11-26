@@ -2,61 +2,37 @@ package com.anonymous.MoneyPal.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
-// Semantic brand & financial colors
-val BrandBlue = Color(0xFF2480E8)
+val BrandBlue = Color(0xFF007BFF)
+val BrandHeaderBlue = Color(0xFF007BFF)
+val BrandLogoBlue = Color(0xFF2480E8)
 val PrimaryBlueLight = Color(0xFF007BFF)
 val PrimaryBlueDark = Color(0xFF339CFF)
+val BackupGreen = Color(0xFF00B894)
+val RestoreBlue = Color(0xFF0984E3)
+val EditYellow = Color(0xFFFFC107)
 
 val IncomeGreen = Color(0xFF28A745)
 val IncomeGreenDark = Color(0xFF3DDC97)
-
 val ExpenseRed = Color(0xFFDC3545)
 val ExpenseRedDark = Color(0xFFFF6B81)
-
 val WarningAmber = Color(0xFFF59E0B)
 
-// Light surface & text tokens
-private val LightBackground = Color(0xFFF8F9FA)
-private val LightSurface = Color(0xFFFFFFFF)
-private val LightSurfaceVariant = Color(0xFFE3F2FD)
-private val LightSurfaceContainer = Color(0xFFF1F5FA)
-private val LightOnSurface = Color(0xFF232B3B)
-private val LightOnSurfaceVariant = Color(0xFF6C757D)
-private val LightOutline = Color(0xFFDCE3EB)
-private val LightOutlineVariant = Color(0xFFE9ECEF)
-
-// Dark surface & text tokens
-private val DarkBackground = Color(0xFF181C24)
-private val DarkSurface = Color(0xFF232B3B)
-private val DarkSurfaceVariant = Color(0xFF2D3648)
-private val DarkSurfaceContainer = Color(0xFF232B3B)
-private val DarkOnSurface = Color(0xFFF1F3F4)
-private val DarkOnSurfaceVariant = Color(0xFFB0B8C1)
-private val DarkOutline = Color(0xFF3B465C)
-private val DarkOutlineVariant = Color(0xFF2C3442)
-
-/**
- * MoneyPal's 36-color palette for categories and charts.
- */
 val COLOR_PALETTE: List<String> = listOf(
     "#007bff", "#6f42c1", "#e83e8c", "#fd7e14", "#ffc107", "#28a745",
     "#20c997", "#17a2b8", "#6610f2", "#dc3545", "#01c326", "#343a40",
-    "#adb5bd", "#f1c40f", "#e67e22", "#2ecc71", "#1abc9c", "#3498db",
-    "#9b59b6", "#e74c3c", "#1f479b", "#ffb6b9", "#bbded6", "#8ac6d1",
-    "#ff6f69", "#ffcc5c", "#88d8b0", "#d5f01c", "#9058c6", "#fdcb6e",
-    "#00b894", "#00cec9", "#0984e3", "#6c5ce7", "#fd79a8", "#e17055",
+    "#adb5bd", "#f8f9fa", "#f1c40f", "#e67e22", "#2ecc71", "#1abc9c",
+    "#3498db", "#9b59b6", "#e74c3c", "#1f479b", "#ffb6b9", "#fae3d9",
+    "#bbded6", "#8ac6d1", "#ff6f69", "#ffcc5c", "#88d8b0", "#d5f01c",
+    "#9058c6", "#fdcb6e", "#00b894", "#00cec9", "#0984e3", "#6c5ce7"
 )
 
 @Immutable
@@ -65,204 +41,130 @@ data class MoneyPalColors(
     val expense: Color,
     val warning: Color,
     val brandHeader: Color,
+    val primary: Color,
+    val card: Color,
+    val bar: Color,
+    val text: Color,
+    val textSecondary: Color,
+    val lightTextSecondary: Color,
     val divider: Color,
-    val isDark: Boolean,
-)
+    val gradientColors: List<Color>,
+    val txIncomeTint: Color,
+    val txExpenseTint: Color,
+    val overallBudgetBg: Color,
+    val tabBarBg: Color,
+    val isDark: Boolean
+) {
+    val backgroundBrush: Brush
+        get() = Brush.verticalGradient(gradientColors)
+}
 
 private val LightMoneyPalColors = MoneyPalColors(
     income = IncomeGreen,
     expense = ExpenseRed,
     warning = WarningAmber,
-    brandHeader = BrandBlue,
-    divider = LightOutlineVariant,
-    isDark = false,
+    brandHeader = Color(0xFF007BFF),
+    primary = Color(0xFF007BFF),
+    card = Color(0xFFFFFFFF),
+    bar = Color(0xFFE3F2FD),
+    text = Color(0xFF232B3B),
+    textSecondary = Color(0xFF6C757D),
+    lightTextSecondary = Color(0xFFBBDEFB),
+    divider = Color(0xFFE9ECEF),
+    gradientColors = listOf(Color(0xFFF8F9FA), Color(0xFFE3F2FD), Color(0xFFF8F9FA)),
+    txIncomeTint = Color(0xFFC6F7E2),
+    txExpenseTint = Color(0xFFFFE0E0),
+    overallBudgetBg = Color(0xFFE3F2FD),
+    tabBarBg = Color(0xFFF8F9FA),
+    isDark = false
 )
 
 private val DarkMoneyPalColors = MoneyPalColors(
     income = IncomeGreenDark,
     expense = ExpenseRedDark,
     warning = WarningAmber,
-    brandHeader = BrandBlue,
-    divider = DarkOutlineVariant,
-    isDark = true,
+    brandHeader = Color(0xFF1A65C2),
+    primary = Color(0xFF339CFF),
+    card = Color(0xFF2D3648),
+    bar = Color(0xFF3A465C),
+    text = Color(0xFFF1F3F4),
+    textSecondary = Color(0xFFB0B8C1),
+    lightTextSecondary = Color(0xFFB0B8C1),
+    divider = Color(0xFF3A4458),
+    gradientColors = listOf(Color(0xFF181C24), Color(0xFF232B3B), Color(0xFF181C24)),
+    txIncomeTint = Color(0xFF1D3B31),
+    txExpenseTint = Color(0xFF3F2329),
+    overallBudgetBg = Color(0xFF1E324D),
+    tabBarBg = Color(0xFF181C24),
+    isDark = true
 )
 
 val LocalMoneyPalColors = staticCompositionLocalOf { LightMoneyPalColors }
 
-private val MoneyPalLightColorScheme = lightColorScheme(
+private val LightColorScheme = lightColorScheme(
     primary = PrimaryBlueLight,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6EAFF),
-    onPrimaryContainer = Color(0xFF002B5C),
-    secondary = BrandBlue,
+    primaryContainer = Color(0xFFE3F2FD),
+    onPrimaryContainer = Color(0xFF0D2B4E),
+    secondary = BackupGreen,
     onSecondary = Color.White,
-    secondaryContainer = LightSurfaceVariant,
-    onSecondaryContainer = Color(0xFF0D3B66),
-    tertiary = IncomeGreen,
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD4F5DF),
-    onTertiaryContainer = Color(0xFF0B3D1A),
+    background = Color(0xFFF8F9FA),
+    onBackground = Color(0xFF232B3B),
+    surface = Color.White,
+    onSurface = Color(0xFF232B3B),
+    surfaceVariant = Color(0xFFE3F2FD),
+    onSurfaceVariant = Color(0xFF6C757D),
+    outline = Color(0xFFE9ECEF),
     error = ExpenseRed,
-    onError = Color.White,
-    errorContainer = Color(0xFFFFE0E3),
-    onErrorContainer = Color(0xFF690013),
-    background = LightBackground,
-    onBackground = LightOnSurface,
-    surface = LightSurface,
-    onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = LightBackground,
-    surfaceContainer = LightSurfaceContainer,
-    surfaceContainerHigh = Color(0xFFEAF2FC),
-    surfaceContainerHighest = LightSurfaceVariant,
-    outline = LightOutline,
-    outlineVariant = LightOutlineVariant,
+    onError = Color.White
 )
 
-private val MoneyPalDarkColorScheme = darkColorScheme(
+private val DarkColorScheme = darkColorScheme(
     primary = PrimaryBlueDark,
-    onPrimary = Color(0xFF002145),
-    primaryContainer = Color(0xFF153B66),
-    onPrimaryContainer = Color(0xFFD6EAFF),
-    secondary = BrandBlue,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFF1E324D),
-    onSecondaryContainer = Color(0xFFD0E4FF),
-    tertiary = IncomeGreenDark,
-    onTertiary = Color(0xFF003822),
-    tertiaryContainer = Color(0xFF124632),
-    onTertiaryContainer = Color(0xFFB9F6DA),
+    onPrimary = Color(0xFF0B1C30),
+    primaryContainer = Color(0xFF1E3A5F),
+    onPrimaryContainer = Color(0xFFD6E9FF),
+    secondary = IncomeGreenDark,
+    onSecondary = Color(0xFF0A241B),
+    background = Color(0xFF181C24),
+    onBackground = Color(0xFFF1F3F4),
+    surface = Color(0xFF2D3648),
+    onSurface = Color(0xFFF1F3F4),
+    surfaceVariant = Color(0xFF232B3B),
+    onSurfaceVariant = Color(0xFFB0B8C1),
+    outline = Color(0xFF3A4458),
     error = ExpenseRedDark,
-    onError = Color(0xFF4F0010),
-    errorContainer = Color(0xFF5C1924),
-    onErrorContainer = Color(0xFFFFD9DF),
-    background = DarkBackground,
-    onBackground = DarkOnSurface,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkOnSurfaceVariant,
-    surfaceContainerLowest = Color(0xFF13171F),
-    surfaceContainerLow = DarkBackground,
-    surfaceContainer = DarkSurfaceContainer,
-    surfaceContainerHigh = DarkSurfaceVariant,
-    surfaceContainerHighest = Color(0xFF354055),
-    outline = DarkOutline,
-    outlineVariant = DarkOutlineVariant,
+    onError = Color(0xFF2C0B10)
 )
 
-private val MoneyPalTypography = Typography(
-    displaySmall = TextStyle(
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp,
-    ),
-    headlineMedium = TextStyle(
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.25).sp,
-    ),
-    headlineSmall = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-    ),
-    titleLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-    ),
-    titleMedium = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-    ),
-    titleSmall = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    bodySmall = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-    ),
-    labelLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    labelMedium = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-    ),
-    labelSmall = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-    ),
-)
-
-/**
- * Parses a hex color string (`#RRGGBB`, `#AARRGGBB`, `RRGGBB`, or `AARRGGBB`)
- * into a Compose [Color], returning [fallback] if parsing fails.
- */
 fun parseHexColor(hex: String, fallback: Color = BrandBlue): Color {
-    val cleaned = hex.trim().removePrefix("#")
-    return try {
+    return runCatching {
+        val cleaned = hex.trim().removePrefix("#")
         when (cleaned.length) {
             6 -> Color((0xFF000000L or cleaned.toLong(16)).toInt())
             8 -> Color(cleaned.toLong(16).toInt())
-            3 -> {
-                val r = cleaned[0]
-                val g = cleaned[1]
-                val b = cleaned[2]
-                val expanded = "$r$r$g$g$b$b"
-                Color((0xFF000000L or expanded.toLong(16)).toInt())
-            }
             else -> fallback
         }
-    } catch (_: IllegalArgumentException) {
-        fallback
-    }
+    }.getOrDefault(fallback)
 }
 
 @Composable
 fun MoneyPalTheme(
     themeMode: String = "sistem",
-    content: @Composable () -> Unit,
+    content: @Composable () -> Unit
 ) {
-    val systemDark = isSystemInDarkTheme()
-    val useDarkTheme = when (themeMode.trim().lowercase()) {
-        "dark", "gelap" -> true
-        "light", "terang" -> false
-        "sistem", "system" -> systemDark
-        else -> systemDark
+    val useDark = when (themeMode.lowercase()) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
     }
+    val customColors = if (useDark) DarkMoneyPalColors else LightMoneyPalColors
+    val colorScheme = if (useDark) DarkColorScheme else LightColorScheme
 
-    val colorScheme = if (useDarkTheme) MoneyPalDarkColorScheme else MoneyPalLightColorScheme
-    val extendedColors = if (useDarkTheme) DarkMoneyPalColors else LightMoneyPalColors
-
-    CompositionLocalProvider(LocalMoneyPalColors provides extendedColors) {
+    CompositionLocalProvider(LocalMoneyPalColors provides customColors) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = MoneyPalTypography,
-            content = content,
+            content = content
         )
     }
 }

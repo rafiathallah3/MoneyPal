@@ -1,9 +1,10 @@
 package com.anonymous.MoneyPal.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,336 +14,248 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anonymous.MoneyPal.data.local.CategoryEntity
+import androidx.compose.ui.unit.sp
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
 import com.anonymous.MoneyPal.domain.MoneyPalAnalytics
+import com.anonymous.MoneyPal.ui.components.MoneyPalSideHeader
 import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import java.time.LocalDate
 
-private enum class ExportQuickRange {
-    ALL,
-    LAST_7_DAYS,
-    THIS_MONTH,
-    LAST_30_DAYS
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/**
+ * Exact port of MoneyPal's app/exportRecord.tsx:
+ * - Side header over light blue gradient
+ * - 3 white top stat cards (Total Transactions, Total Income, Total Expenses)
+ * - Quick date range selector card (All, 7 Days, This Month, 30 Days)
+ * - Prominent #007bff "Export to CSV" button.
+ */
 @Composable
 fun ExportRecordScreen(
     transactions: List<TransactionEntity>,
-    customCategories: List<CategoryEntity>,
     settings: UserSettings,
     t: (String) -> String,
     onBack: () -> Unit,
-    onExportCsv: (startDate: String?, endDate: String?) -> Unit
+    onExportCsv: (startDate: LocalDate?, endDate: LocalDate?) -> Unit
 ) {
-    val mpColors = LocalMoneyPalColors.current
-    var selectedRange by rememberSaveable { mutableStateOf(ExportQuickRange.ALL) }
+    val mp = LocalMoneyPalColors.current
+    var rangeKey by remember { mutableStateOf("all") }
 
     val today = remember { LocalDate.now() }
-    val dateBounds: Pair<String?, String?> = remember(selectedRange, today) {
-        when (selectedRange) {
-            ExportQuickRange.ALL -> null to null
-            ExportQuickRange.LAST_7_DAYS -> today.minusDays(6).toString() to today.toString()
-            ExportQuickRange.THIS_MONTH -> today.withDayOfMonth(1).toString() to today.toString()
-            ExportQuickRange.LAST_30_DAYS -> today.minusDays(29).toString() to today.toString()
-        }
-    }
-    val (startDate, endDate) = dateBounds
-
-    val filteredTransactions = remember(transactions, startDate, endDate) {
-        if (startDate == null && endDate == null) {
-            transactions
-        } else {
-            transactions.filter { tx ->
-                val txDate = tx.date.take(10)
-                val afterStart = startDate == null || txDate >= startDate
-                val beforeEnd = endDate == null || txDate <= endDate
-                afterStart && beforeEnd
-            }
+    val (startDate, endDate) = remember(rangeKey, today) {
+        when (rangeKey) {
+            "7days" -> today.minusDays(7) to today
+            "month" -> today.withDayOfMonth(1) to today
+            "30days" -> today.minusDays(30) to today
+            else -> null to null
         }
     }
 
-    val summary = remember(filteredTransactions) {
-        MoneyPalAnalytics.summarizeList(filteredTransactions)
-    }
-
-    val rangeDescription = if (startDate != null && endDate != null) {
-        "$startDate  –  $endDate"
-    } else {
-        t("export.quick_range.all")
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = t("export.export_records"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                }
-            )
+    val filtered = remember(transactions, startDate, endDate) {
+        if (startDate == null || endDate == null) transactions
+        else {
+            val s = startDate.toString()
+            val e = endDate.toString()
+            transactions.filter { it.date in s..e }
         }
-    ) { innerPadding ->
+    }
+    val summary = remember(filtered) { MoneyPalAnalytics.summarizeList(filtered) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(mp.backgroundBrush)
+    ) {
+        MoneyPalSideHeader(
+            title = t("export.export_records").ifBlank { "Export Records" },
+            icon = Icons.Rounded.Download,
+            onBack = onBack
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DateRange,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = t("export.date_range"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedRange == ExportQuickRange.ALL,
-                            onClick = { selectedRange = ExportQuickRange.ALL },
-                            label = { Text("All") }
-                        )
-                        FilterChip(
-                            selected = selectedRange == ExportQuickRange.LAST_7_DAYS,
-                            onClick = { selectedRange = ExportQuickRange.LAST_7_DAYS },
-                            label = { Text(t("export.quick_range.7days")) }
-                        )
-                        FilterChip(
-                            selected = selectedRange == ExportQuickRange.THIS_MONTH,
-                            onClick = { selectedRange = ExportQuickRange.THIS_MONTH },
-                            label = { Text("This Month") }
-                        )
-                        FilterChip(
-                            selected = selectedRange == ExportQuickRange.LAST_30_DAYS,
-                            onClick = { selectedRange = ExportQuickRange.LAST_30_DAYS },
-                            label = { Text("Last 30 Days") }
-                        )
-                    }
-
-                    Text(
-                        text = rangeDescription,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Live Stats Summary Cards
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = t("export.total_transactions"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = filteredTransactions.size.toString(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
+            // 3 Stat Cards
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ElevatedCard(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = t("export.total_income"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = MoneyPalAnalytics.formatCurrency(
-                                summary.totalIncome,
-                                settings.currencySymbol
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = mpColors.income,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                ElevatedCard(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = t("export.total_expenses"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = MoneyPalAnalytics.formatCurrency(
-                                summary.totalExpenses,
-                                settings.currencySymbol
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = mpColors.expense,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ExportStatCard(
+                    icon = Icons.Rounded.Description,
+                    iconBg = Color(0xFFF0F8FF),
+                    iconTint = mp.primary,
+                    value = filtered.size.toString(),
+                    valueColor = mp.text,
+                    label = t("export.total_transactions").ifBlank { "Transactions" },
+                    modifier = Modifier.weight(1f)
                 )
+                ExportStatCard(
+                    icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                    iconBg = Color(0xFFE8F5E8),
+                    iconTint = mp.income,
+                    value = MoneyPalAnalytics.formatCurrency(summary.totalIncome, settings.currencySymbol),
+                    valueColor = mp.income,
+                    label = t("export.total_income").ifBlank { "Income" },
+                    modifier = Modifier.weight(1f)
+                )
+                ExportStatCard(
+                    icon = Icons.AutoMirrored.Rounded.TrendingDown,
+                    iconBg = Color(0xFFFFEAEA),
+                    iconTint = mp.expense,
+                    value = MoneyPalAnalytics.formatCurrency(summary.totalExpenses, settings.currencySymbol),
+                    valueColor = mp.expense,
+                    label = t("export.total_expenses").ifBlank { "Expenses" },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Date Range Card
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = mp.card,
+                shadowElevation = 3.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = if (filteredTransactions.isEmpty()) {
-                            t("export.no_data_message")
-                        } else {
-                            val customCountNote = if (customCategories.isNotEmpty()) {
-                                " Includes ${customCategories.size} custom categories."
-                            } else {
-                                ""
-                            }
-                            "CSV includes Date, Type, Title, Category, Amount, and Description.$customCountNote"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = t("export.date_range").ifBlank { "Date Range" },
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = mp.primary
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "all" to "All",
+                            "7days" to "7 Days",
+                            "month" to "Month",
+                            "30days" to "30 Days"
+                        ).forEach { (key, label) ->
+                            val active = rangeKey == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (active) mp.primary else mp.bar)
+                                    .clickable { rangeKey = key }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) Color.White else mp.primary
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
+            // Export to CSV Button
             Button(
                 onClick = { onExportCsv(startDate, endDate) },
-                enabled = filteredTransactions.isNotEmpty(),
+                enabled = filtered.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = mp.primary),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp)
+                    .height(56.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.FileDownload,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White)
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = t("export.export_to_csv"),
-                    style = MaterialTheme.typography.labelLarge
+                    text = t("export.export_to_csv").ifBlank { "Export to CSV" },
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ExportStatCard(
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    value: String,
+    valueColor: Color,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val mp = LocalMoneyPalColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = mp.card,
+        shadowElevation = 3.dp,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = value,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                color = mp.textSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
         }
     }
 }

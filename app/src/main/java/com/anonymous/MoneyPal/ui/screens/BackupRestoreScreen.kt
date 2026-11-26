@@ -1,6 +1,10 @@
 package com.anonymous.MoneyPal.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,374 +15,367 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.anonymous.MoneyPal.data.local.UserSettings
+import com.anonymous.MoneyPal.ui.components.MoneyPalSideHeader
+import com.anonymous.MoneyPal.ui.theme.BackupGreen
+import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
+import com.anonymous.MoneyPal.ui.theme.RestoreBlue
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Exact port of MoneyPal's app/backup.tsx & app/restore.tsx aesthetic:
+ * - Centered white 22dp rounded card with #e3f2fd border
+ * - 70dp circular icon badge (#e3fcec green for Backup, #e3f0fc blue for Restore)
+ * - #00b894 green Backup pill buttons & #0984e3 blue Restore pill buttons
+ * - Integrates Google Drive Cloud Sync alongside MoneyPal v1 Local JSON Backup/Restore.
+ */
 @Composable
 fun BackupRestoreScreen(
-    initialTab: Int = 0,
+    settings: UserSettings,
     isSyncing: Boolean,
-    lastSyncMillis: Long,
     pendingRestoreSummary: String?,
+    initialTab: Int = 0,
     t: (String) -> String,
     onBack: () -> Unit,
     onBackupToDrive: () -> Unit,
     onRestoreFromDrive: () -> Unit,
-    onExportLocalBackup: () -> Unit,
-    onPickLocalBackup: () -> Unit,
-    onConfirmLocalRestore: () -> Unit,
-    onCancelLocalRestore: () -> Unit
+    onExportLocalJson: () -> Unit,
+    onPickLocalJsonForRestore: () -> Unit,
+    onConfirmPendingRestore: () -> Unit,
+    onDismissPendingRestore: () -> Unit
 ) {
-    var selectedTab by rememberSaveable(initialTab) {
-        mutableIntStateOf(initialTab.coerceIn(0, 1))
+    val mp = LocalMoneyPalColors.current
+    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+
+    val lastSyncText = remember(settings.lastDriveSyncMillis) {
+        if (settings.lastDriveSyncMillis <= 0L) "Not synced yet"
+        else Instant.ofEpochMilli(settings.lastDriveSyncMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("MMM dd, yyyy • HH:mm"))
     }
 
-    val lastSyncLabel = remember(lastSyncMillis) {
-        if (lastSyncMillis <= 0L) {
-            "Never synced"
-        } else {
-            val formatter = DateTimeFormatter.ofPattern("MMM dd, yyyy • HH:mm", Locale.getDefault())
-            Instant.ofEpochMilli(lastSyncMillis)
-                .atZone(ZoneId.systemDefault())
-                .format(formatter)
-        }
-    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(mp.backgroundBrush)
+    ) {
+        MoneyPalSideHeader(
+            title = if (activeTab == 0) t("backup.backup_data").ifBlank { "Backup Data" }
+            else t("restore.restore_data").ifBlank { "Restore Data" },
+            icon = if (activeTab == 0) Icons.Rounded.CloudUpload else Icons.Rounded.CloudDownload,
+            onBack = onBack
+        )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (selectedTab == 0) t("backup.backup_data") else t("restore.restore_data"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+        // Clean Backup / Restore pill switcher
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = mp.card,
+            shadowElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 6.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    0 to (t("drawer.backup").ifBlank { "Backup" } to BackupGreen),
+                    1 to (t("drawer.restore").ifBlank { "Restore" } to RestoreBlue)
+                ).forEach { (idx, pair) ->
+                    val selected = activeTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) pair.second else Color.Transparent)
+                            .clickable { activeTab = idx }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = pair.first,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) Color.White else mp.textSecondary
                         )
                     }
                 }
-            )
+            }
         }
-    ) { innerPadding ->
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            PrimaryTabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text(t("drawer.backup")) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text(t("drawer.restore")) }
-                )
-            }
-
-            if (isSyncing) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                if (pendingRestoreSummary != null) {
-                    PendingRestoreSummaryCard(
-                        summary = pendingRestoreSummary,
-                        isSyncing = isSyncing,
-                        t = t,
-                        onConfirm = onConfirmLocalRestore,
-                        onCancel = onCancelLocalRestore
-                    )
-                }
-
-                // Google Drive Cloud Sync Card
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
+            if (activeTab == 0) {
+                // Backup Card (matches backup.tsx)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = mp.card,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, mp.bar, RoundedCornerShape(22.dp))
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(70.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE3FCEC)),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (selectedTab == 0) {
-                                    Icons.Default.CloudUpload
-                                } else {
-                                    Icons.Default.CloudDownload
-                                },
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(26.dp)
+                                tint = BackupGreen,
+                                modifier = Modifier.size(40.dp)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = t("backup.backup_your_data").ifBlank { "Backup Your Data" },
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = mp.primary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = t("backup.backup_desc").ifBlank {
+                                "Save all transactions, custom categories, budgets, and receipt photos to Google Drive or a local MoneyPal v1 JSON file."
+                            },
+                            fontSize = 14.sp,
+                            color = mp.textSecondary,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 20.sp
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(mp.bar.copy(alpha = 0.6f))
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Last Drive Sync: $lastSyncText",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = mp.primary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        if (isSyncing) {
+                            CircularProgressIndicator(color = BackupGreen)
+                        } else {
+                            Button(
+                                onClick = onBackupToDrive,
+                                colors = ButtonDefaults.buttonColors(containerColor = BackupGreen),
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Google Drive Cloud Sync",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Last sync: $lastSyncLabel",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Backup to Google Drive",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
-                            if (isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.5.dp
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = onExportLocalJson,
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                Icon(Icons.Rounded.Save, contentDescription = null, tint = BackupGreen)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = t("backup.backup_now").ifBlank { "Save Local JSON Backup" },
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BackupGreen
                                 )
                             }
                         }
-
+                    }
+                }
+            } else {
+                // Restore Card (matches restore.tsx)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = mp.card,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, mp.bar, RoundedCornerShape(22.dp))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(70.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE3F0FC)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDownload,
+                                contentDescription = null,
+                                tint = RestoreBlue,
+                                modifier = Modifier.size(40.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = if (selectedTab == 0) {
-                                "Upload your transactions, custom categories, budgets, preferences, and receipts to your private Google Drive app folder."
-                            } else {
-                                "Download and restore your latest MoneyPal backup from your private Google Drive app folder."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = t("restore.restore_your_data").ifBlank { "Restore Your Data" },
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = RestoreBlue,
+                            textAlign = TextAlign.Center
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = t("restore.restore_desc").ifBlank {
+                                "Restore from Google Drive or pick any MoneyPal v1 JSON backup file."
+                            },
+                            fontSize = 14.sp,
+                            color = mp.textSecondary,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 20.sp
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
 
-                        HorizontalDivider()
-
-                        if (selectedTab == 0) {
-                            Button(
-                                onClick = onBackupToDrive,
-                                enabled = !isSyncing,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudUpload,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Backup to Google Drive")
-                            }
+                        if (isSyncing) {
+                            CircularProgressIndicator(color = RestoreBlue)
                         } else {
                             Button(
                                 onClick = onRestoreFromDrive,
-                                enabled = !isSyncing,
+                                colors = ButtonDefaults.buttonColors(containerColor = RestoreBlue),
+                                shape = RoundedCornerShape(20.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                    .height(52.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudDownload,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
+                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Restore from Google Drive",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Restore from Google Drive")
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = onPickLocalJsonForRestore,
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = RestoreBlue)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = t("restore.choose_backup_file").ifBlank { "Choose Backup File" },
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = RestoreBlue
+                                )
+                            }
+                        }
+
+                        if (!pendingRestoreSummary.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(mp.bar.copy(alpha = 0.5f))
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = t("restore.backup_summary").ifBlank { "Backup Summary" },
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = RestoreBlue
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = pendingRestoreSummary,
+                                    fontSize = 14.sp,
+                                    color = mp.text,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onDismissPendingRestore,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                    Button(
+                                        onClick = onConfirmPendingRestore,
+                                        colors = ButtonDefaults.buttonColors(containerColor = RestoreBlue),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(t("restore.restore_now").ifBlank { "Restore Now" }, color = Color.White)
+                                    }
+                                }
                             }
                         }
                     }
-                }
-
-                // Local MoneyPal v1 JSON Backup Card
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (selectedTab == 0) {
-                                    Icons.Default.SaveAlt
-                                } else {
-                                    Icons.Default.Restore
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Text(
-                                text = "Local MoneyPal v1 JSON Backup",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        Text(
-                            text = if (selectedTab == 0) {
-                                t("backup.backup_desc")
-                            } else {
-                                t("restore.restore_desc")
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        HorizontalDivider()
-
-                        if (selectedTab == 0) {
-                            FilledTonalButton(
-                                onClick = onExportLocalBackup,
-                                enabled = !isSyncing,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.SaveAlt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Export Local JSON Backup")
-                            }
-                        } else {
-                            FilledTonalButton(
-                                onClick = onPickLocalBackup,
-                                enabled = !isSyncing,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FileOpen,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Choose Backup File to Restore")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PendingRestoreSummaryCard(
-    summary: String,
-    isSyncing: Boolean,
-    t: (String) -> String,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = t("restore.backup_summary"),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onCancel,
-                    enabled = !isSyncing,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(t("Cancel"))
-                }
-                Button(
-                    onClick = onConfirm,
-                    enabled = !isSyncing,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(t("restore.restore_now"))
                 }
             }
         }

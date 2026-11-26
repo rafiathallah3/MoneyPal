@@ -1,9 +1,10 @@
 package com.anonymous.MoneyPal.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,34 +14,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,421 +40,329 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anonymous.MoneyPal.data.local.CURRENCIES
 import com.anonymous.MoneyPal.data.local.LANGUAGES
 import com.anonymous.MoneyPal.data.local.UserSettings
-import java.util.Locale
+import com.anonymous.MoneyPal.ui.components.MoneyPalSideHeader
+import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/**
+ * Exact port of MoneyPal's app/preferences.tsx:
+ * - Side header over gradient background
+ * - Clean white 16dp cards with 44dp #e3f2fd circular icon badges + chevron / Switch
+ * - Modal pickers for Theme, Currency (7), Language (8 with flags), and Daily Reminder time.
+ */
 @Composable
 fun PreferencesScreen(
     settings: UserSettings,
     t: (String) -> String,
     onBack: () -> Unit,
-    onSelectTheme: (String) -> Unit,
-    onSelectCurrency: (String) -> Unit,
-    onSelectLanguage: (String) -> Unit,
-    onToggleReminder: (enabled: Boolean, hour: Int, minute: Int) -> Unit
+    onThemeChange: (String) -> Unit,
+    onCurrencyChange: (String) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onReminderChange: (Boolean, Int, Int) -> Unit
 ) {
-    var showTimeDialog by remember { mutableStateOf(false) }
+    val mp = LocalMoneyPalColors.current
+    var showThemeModal by remember { mutableStateOf(false) }
+    var showCurrencyModal by remember { mutableStateOf(false) }
+    var showLanguageModal by remember { mutableStateOf(false) }
+    var showTimeModal by remember { mutableStateOf(false) }
+    var editHour by remember(settings.reminderHour) { mutableIntStateOf(settings.reminderHour) }
+    var editMinute by remember(settings.reminderMinute) { mutableIntStateOf(settings.reminderMinute) }
 
-    val formattedReminderTime = remember(settings.reminderHour, settings.reminderMinute) {
-        String.format(Locale.US, "%02d:%02d", settings.reminderHour, settings.reminderMinute)
+    val currentLangLabel = LANGUAGES.find { it.code == settings.languageCode }?.label ?: "English"
+    val currentThemeLabel = when (settings.themeMode) {
+        "dark" -> "Dark"
+        "light" -> "Light"
+        else -> "System"
     }
 
-    val normalizedTheme = settings.themeMode.trim().lowercase()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(mp.backgroundBrush)
+    ) {
+        MoneyPalSideHeader(
+            title = t("preferences.title").ifBlank { "Preferences" },
+            icon = Icons.Rounded.Settings,
+            onBack = onBack
+        )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = t("preferences.title"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Theme Selector
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Theme",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Choose how MoneyPal looks on your device",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = normalizedTheme == "sistem" || normalizedTheme == "system",
-                            onClick = { onSelectTheme("sistem") },
-                            label = { Text("System") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.SettingsBrightness,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                        FilterChip(
-                            selected = normalizedTheme == "light" || normalizedTheme == "terang",
-                            onClick = { onSelectTheme("light") },
-                            label = { Text("Light") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.LightMode,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                        FilterChip(
-                            selected = normalizedTheme == "dark" || normalizedTheme == "gelap",
-                            onClick = { onSelectTheme("dark") },
-                            label = { Text("Dark") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.DarkMode,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                    }
-                }
-            }
+            PreferenceRowCard(
+                icon = Icons.Rounded.Palette,
+                title = "Theme",
+                subtitle = "Choose app appearance",
+                trailingValue = currentThemeLabel,
+                onClick = { showThemeModal = true }
+            )
 
-            // 2. Currency Selector (7 currencies)
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = t("preferences.currency"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = t("preferences.currency_sub"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CURRENCIES.forEach { currency ->
-                            FilterChip(
-                                selected = settings.currencySymbol == currency.symbol,
-                                onClick = { onSelectCurrency(currency.symbol) },
-                                label = {
-                                    Text("${currency.symbol}  ${currency.name}")
-                                }
-                            )
-                        }
-                    }
-                }
-            }
+            PreferenceRowCard(
+                icon = Icons.Rounded.AttachMoney,
+                title = t("preferences.currency").ifBlank { "Currency" },
+                subtitle = t("preferences.currency_sub").ifBlank { "Choose your currency" },
+                trailingValue = settings.currencySymbol,
+                onClick = { showCurrencyModal = true }
+            )
 
-            // 3. Language Selector (8 languages with flags & labels)
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = t("preferences.translation"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = t("preferences.translation_sub"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        LANGUAGES.forEach { lang ->
-                            FilterChip(
-                                selected = settings.languageCode == lang.code,
-                                onClick = { onSelectLanguage(lang.code) },
-                                label = {
-                                    Text("${lang.flag} ${lang.label}")
-                                }
-                            )
-                        }
-                    }
-                }
-            }
+            PreferenceRowCard(
+                icon = Icons.Rounded.Language,
+                title = t("preferences.translation").ifBlank { "Language" },
+                subtitle = t("preferences.translation_sub").ifBlank { "Select app language" },
+                trailingValue = currentLangLabel,
+                onClick = { showLanguageModal = true }
+            )
 
-            // 4. Daily Reminder Switch + Time Stepper Dialog
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+            // Daily Reminder Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = mp.card,
+                shadowElevation = 3.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(mp.bar),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = mp.primary)
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = t("preferences.notification"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                text = t("preferences.notification").ifBlank { "Daily Reminder" },
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = mp.text
                             )
                             Text(
-                                text = t("preferences.notification_sub"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = t("preferences.notification_sub").ifBlank { "Remind to track daily expenses" },
+                                fontSize = 13.sp,
+                                color = mp.textSecondary
                             )
                         }
                         Switch(
                             checked = settings.reminderEnabled,
                             onCheckedChange = { enabled ->
-                                onToggleReminder(enabled, settings.reminderHour, settings.reminderMinute)
+                                onReminderChange(enabled, settings.reminderHour, settings.reminderMinute)
                             }
                         )
                     }
-
-                    HorizontalDivider()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    if (settings.reminderEnabled) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(mp.bar)
+                                .clickable { showTimeModal = true }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Schedule,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Text(
+                                text = "Notification Time: %02d:%02d".format(settings.reminderHour, settings.reminderMinute),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = mp.primary
                             )
-                            Column {
-                                Text(
-                                    text = "Reminder Time",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = formattedReminderTime,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = { showTimeDialog = true },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Change Time")
                         }
                     }
                 }
             }
+        }
+    }
 
-            // 5. Privacy & Version Info
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = t("preferences.privacy"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = t("preferences.privacy_text"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${t("general.version")} 2.0.0 • ${t("general.developed_by")}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+    if (showThemeModal) {
+        AlertDialog(
+            onDismissRequest = { showThemeModal = false },
+            title = { Text("Theme", fontWeight = FontWeight.Bold, color = mp.primary) },
+            text = {
+                Column {
+                    listOf("sistem" to "System Default", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+                        val selected = settings.themeMode == key
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onThemeChange(key)
+                                    showThemeModal = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label, fontSize = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = mp.primary)
+                        }
+                    }
                 }
-            }
-        }
+            },
+            confirmButton = { TextButton(onClick = { showThemeModal = false }) { Text("Close") } }
+        )
     }
 
-    if (showTimeDialog) {
-        ReminderTimePickerDialog(
-            initialHour = settings.reminderHour,
-            initialMinute = settings.reminderMinute,
-            t = t,
-            onDismiss = { showTimeDialog = false },
-            onConfirm = { hour, minute ->
-                showTimeDialog = false
-                onToggleReminder(settings.reminderEnabled, hour, minute)
-            }
+    if (showCurrencyModal) {
+        AlertDialog(
+            onDismissRequest = { showCurrencyModal = false },
+            title = { Text(t("preferences.select_currency").ifBlank { "Select Currency" }, fontWeight = FontWeight.Bold, color = mp.primary) },
+            text = {
+                Column {
+                    CURRENCIES.forEach { cur ->
+                        val selected = settings.currencySymbol == cur.symbol
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onCurrencyChange(cur.symbol)
+                                    showCurrencyModal = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${cur.symbol}  ${cur.name}", fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = mp.primary)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showCurrencyModal = false }) { Text("Close") } }
+        )
+    }
+
+    if (showLanguageModal) {
+        AlertDialog(
+            onDismissRequest = { showLanguageModal = false },
+            title = { Text(t("preferences.translation").ifBlank { "Select Language" }, fontWeight = FontWeight.Bold, color = mp.primary) },
+            text = {
+                Column {
+                    LANGUAGES.forEach { lang ->
+                        val selected = settings.languageCode == lang.code
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onLanguageChange(lang.code)
+                                    showLanguageModal = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${lang.flag}  ${lang.label}", fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = mp.primary)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLanguageModal = false }) { Text("Close") } }
+        )
+    }
+
+    if (showTimeModal) {
+        AlertDialog(
+            onDismissRequest = { showTimeModal = false },
+            title = { Text("Reminder Time", fontWeight = FontWeight.Bold, color = mp.primary) },
+            text = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        OutlinedButton(onClick = { editHour = (editHour + 1) % 24 }) { Text("+") }
+                        Text("%02d".format(editHour), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { editHour = (editHour + 23) % 24 }) { Text("-") }
+                    }
+                    Text(":", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        OutlinedButton(onClick = { editMinute = (editMinute + 5) % 60 }) { Text("+") }
+                        Text("%02d".format(editMinute), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { editMinute = (editMinute + 55) % 60 }) { Text("-") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onReminderChange(true, editHour, editMinute)
+                    showTimeModal = false
+                }) { Text("Save", color = mp.primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showTimeModal = false }) { Text("Cancel") } }
         )
     }
 }
 
 @Composable
-private fun ReminderTimePickerDialog(
-    initialHour: Int,
-    initialMinute: Int,
-    t: (String) -> String,
-    onDismiss: () -> Unit,
-    onConfirm: (hour: Int, minute: Int) -> Unit
+private fun PreferenceRowCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    trailingValue: String,
+    onClick: () -> Unit
 ) {
-    var hour by remember(initialHour) { mutableIntStateOf(initialHour.coerceIn(0, 23)) }
-    var minute by remember(initialMinute) { mutableIntStateOf(initialMinute.coerceIn(0, 59)) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Reminder Time") },
-        text = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TimeStepperColumn(
-                    label = "Hour",
-                    valueText = String.format(Locale.US, "%02d", hour),
-                    onIncrement = { hour = (hour + 1) % 24 },
-                    onDecrement = { hour = (hour + 23) % 24 }
-                )
-
-                Text(
-                    text = ":",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold
-                )
-
-                TimeStepperColumn(
-                    label = "Minute",
-                    valueText = String.format(Locale.US, "%02d", minute),
-                    onIncrement = { minute = (minute + 5) % 60 },
-                    onDecrement = { minute = (minute + 55) % 60 }
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(t("Cancel"))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(hour, minute) }) {
-                Text(t("Save"))
-            }
-        }
-    )
-}
-
-@Composable
-private fun TimeStepperColumn(
-    label: String,
-    valueText: String,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    val mp = LocalMoneyPalColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = mp.card,
+        shadowElevation = 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        FilledTonalIconButton(onClick = onIncrement) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Increase $label"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(mp.bar),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = mp.primary)
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = mp.text)
+                Text(text = subtitle, fontSize = 13.sp, color = mp.textSecondary)
+            }
+            Text(
+                text = trailingValue,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = mp.primary
             )
-        }
-        Text(
-            text = valueText,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-        FilledTonalIconButton(onClick = onDecrement) {
+            Spacer(modifier = Modifier.width(6.dp))
             Icon(
-                imageVector = Icons.Default.Remove,
-                contentDescription = "Decrease $label"
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = mp.textSecondary.copy(alpha = 0.5f)
             )
         }
     }

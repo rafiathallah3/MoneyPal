@@ -3,11 +3,10 @@ package com.anonymous.MoneyPal.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,31 +17,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,446 +42,313 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anonymous.MoneyPal.data.DefaultCategories
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
+import com.anonymous.MoneyPal.ui.components.MoneyPalMainHeader
 import com.anonymous.MoneyPal.ui.theme.COLOR_PALETTE
+import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import com.anonymous.MoneyPal.ui.theme.parseHexColor
+import java.util.UUID
 
-private val QUICK_EMOJIS = listOf(
-    "☕", "🍕", "🎮", "✈️", "🐾", "🏋️", "🎵", "📱", "⛽", "🧾", "💎", "🎓",
-)
-
+/**
+ * Exact port of MoneyPal's app/(tabs)/categories.tsx:
+ * - #007bff HeaderAplikasi ("Manage Categories")
+ * - White rounded cards for Default Expense Categories, Default Income Categories, and Custom Categories
+ * - Custom categories display green/red type badge + blue Edit & red Delete buttons
+ * - Add/Edit Category dialog with Name, Emoji icon, Expense/Income toggle, and 36-color 3-row palette.
+ */
 @Composable
 fun CategoriesScreen(
     customCategories: List<CategoryEntity>,
     settings: UserSettings,
-    openAddDialogSignal: Int,
-    onConsumeAddDialogSignal: () -> Unit,
     t: (String) -> String,
-    onSaveCategory: (existing: CategoryEntity?, name: String, icon: String, colorHex: String, type: String) -> Unit,
-    onDeleteCategory: (String) -> Unit,
+    showAddDialogExternal: Boolean = false,
+    onDismissAddDialogExternal: () -> Unit = {},
+    onOpenDrawer: () -> Unit,
+    onSaveCategory: (CategoryEntity) -> Unit,
+    onDeleteCategory: (String) -> Unit
 ) {
-    var selectedType by remember { mutableStateOf("expense") }
-    var showEditorDialog by remember { mutableStateOf(false) }
+    val mp = LocalMoneyPalColors.current
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
-    var deletingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<CategoryEntity?>(null) }
 
-    LaunchedEffect(openAddDialogSignal) {
-        if (openAddDialogSignal > 0) {
-            editingCategory = null
-            showEditorDialog = true
-            onConsumeAddDialogSignal()
-        }
-    }
-
-    val defaultCats = remember(selectedType) {
-        if (selectedType == "income") DefaultCategories.incomeCategories
-        else DefaultCategories.expenseCategories
-    }
-    val customCatsForType = remember(customCategories, selectedType) {
-        customCategories.filter { it.type == selectedType }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(mp.backgroundBrush)
     ) {
-        // Expense / Income tab toggle
-        item(key = "type_tabs") {
-            val types = listOf(
-                "expense" to t("add_transaction.expense"),
-                "income" to t("add_transaction.income"),
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                types.forEachIndexed { index, (typeKey, label) ->
-                    SegmentedButton(
-                        selected = selectedType == typeKey,
-                        onClick = { selectedType = typeKey },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = types.size),
-                    ) {
-                        Text(label)
-                    }
-                }
-            }
-        }
+        MoneyPalMainHeader(
+            subtitle = t("categories.manage_categories").ifBlank { "Manage Categories" },
+            onOpenDrawer = onOpenDrawer
+        )
 
-        // Custom Categories header + Add button
-        item(key = "custom_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = t("categories.custom_categories"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                FilledTonalButton(
-                    onClick = {
-                        editingCategory = null
-                        showEditorDialog = true
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(t("categories.add_category"))
-                }
-            }
-        }
-
-        if (customCatsForType.isEmpty()) {
-            item(key = "no_custom") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Text(
-                        text = t("categories.no_custom_categories"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Custom Categories Card (shown at top if any exist)
+            if (customCategories.isNotEmpty()) {
+                item {
+                    CategorySectionCard(
+                        title = t("categories.custom_categories").ifBlank { "Custom Categories" },
+                        categories = customCategories,
+                        editable = true,
+                        languageCode = settings.languageCode,
+                        customCategories = customCategories,
+                        t = t,
+                        onEdit = { editingCategory = it },
+                        onDelete = { pendingDelete = it }
                     )
                 }
             }
-        } else {
-            items(customCatsForType, key = { it.id }) { cat ->
-                CategoryListItem(
-                    icon = cat.icon,
-                    name = cat.name,
-                    colorHex = cat.color,
-                    isCustom = true,
-                    onEdit = {
-                        editingCategory = cat
-                        showEditorDialog = true
-                    },
-                    onDelete = { deletingCategory = cat },
+
+            // Default Expense Categories Card
+            item {
+                CategorySectionCard(
+                    title = t("categories.default_expense_categories").ifBlank { "Default Expense Categories" },
+                    categories = DefaultCategories.expenseCategories,
+                    editable = false,
+                    languageCode = settings.languageCode,
+                    customCategories = customCategories,
+                    t = t
                 )
             }
-        }
 
-        // Built-in Categories header
-        item(key = "default_header") {
-            Text(
-                text = if (selectedType == "income") {
-                    t("categories.default_income_categories")
-                } else {
-                    t("categories.default_expense_categories")
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
-
-        items(defaultCats, key = { it.id }) { cat ->
-            val translated = DefaultCategories.translateCategory(
-                cat.id,
-                settings.languageCode,
-                customCategories,
-            ).ifBlank { cat.name }
-            CategoryListItem(
-                icon = cat.icon,
-                name = translated,
-                colorHex = cat.color,
-                isCustom = false,
-                onEdit = null,
-                onDelete = null,
-            )
+            // Default Income Categories Card
+            item {
+                CategorySectionCard(
+                    title = t("categories.default_income_categories").ifBlank { "Default Income Categories" },
+                    categories = DefaultCategories.incomeCategories,
+                    editable = false,
+                    languageCode = settings.languageCode,
+                    customCategories = customCategories,
+                    t = t
+                )
+            }
         }
     }
 
-    if (showEditorDialog) {
-        CategoryEditorDialog(
-            existing = editingCategory,
-            type = editingCategory?.type ?: selectedType,
+    if (showAddDialogExternal || editingCategory != null) {
+        CategoryEditDialog(
+            initial = editingCategory,
             t = t,
-            onDismiss = { showEditorDialog = false },
-            onSave = { name, icon, colorHex ->
-                onSaveCategory(
-                    editingCategory,
-                    name,
-                    icon,
-                    colorHex,
-                    editingCategory?.type ?: selectedType,
-                )
-                showEditorDialog = false
+            onDismiss = {
+                editingCategory = null
+                onDismissAddDialogExternal()
             },
+            onSave = { saved ->
+                onSaveCategory(saved)
+                editingCategory = null
+                onDismissAddDialogExternal()
+            }
         )
     }
 
-    deletingCategory?.let { cat ->
+    pendingDelete?.let { cat ->
         AlertDialog(
-            onDismissRequest = { deletingCategory = null },
-            title = { Text(t("categories.delete_title")) },
-            text = { Text("${t("categories.delete_message")} (${cat.icon} ${cat.name})") },
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(t("categories.delete_title").ifBlank { "Delete Category" }) },
+            text = { Text(t("categories.delete_message").ifBlank { "Delete \"${cat.name}\"?" }) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteCategory(cat.id)
-                        deletingCategory = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(t("categories.delete"))
+                TextButton(onClick = {
+                    onDeleteCategory(cat.id)
+                    pendingDelete = null
+                }) {
+                    Text(t("categories.delete").ifBlank { "Delete" }, color = mp.expense, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deletingCategory = null }) {
-                    Text(t("categories.cancel"))
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(t("categories.cancel").ifBlank { "Cancel" })
                 }
-            },
+            }
         )
     }
 }
 
 @Composable
-private fun CategoryListItem(
-    icon: String,
-    name: String,
-    colorHex: String,
-    isCustom: Boolean,
-    onEdit: (() -> Unit)?,
-    onDelete: (() -> Unit)?,
+private fun CategorySectionCard(
+    title: String,
+    categories: List<CategoryEntity>,
+    editable: Boolean,
+    languageCode: String,
+    customCategories: List<CategoryEntity>,
+    t: (String) -> String,
+    onEdit: (CategoryEntity) -> Unit = {},
+    onDelete: (CategoryEntity) -> Unit = {}
 ) {
-    val badgeColor = remember(colorHex) { parseHexColor(colorHex) }
-
+    val mp = LocalMoneyPalColors.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = mp.card,
+        shadowElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(badgeColor.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = icon, fontSize = 20.sp)
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(badgeColor),
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = mp.primary
             )
-
-            if (isCustom && onEdit != null && onDelete != null) {
-                Spacer(modifier = Modifier.width(4.dp))
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
+            Spacer(modifier = Modifier.height(10.dp))
+            categories.forEachIndexed { index, cat ->
+                val displayName = if (editable) cat.name
+                else DefaultCategories.translateCategory(cat.id, languageCode, customCategories)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(parseHexColor(cat.color)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = cat.icon, fontSize = 17.sp)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = displayName,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = mp.text,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (editable) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (cat.type == "income") mp.income else mp.expense)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (cat.type == "income") t("income").ifBlank { "Income" }
+                                else t("expenses").ifBlank { "Expense" },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                        IconButton(onClick = { onEdit(cat) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = mp.primary, modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(onClick = { onDelete(cat) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = mp.expense, modifier = Modifier.size(20.dp))
+                        }
+                    }
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = "Delete",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
-                    )
+                if (index < categories.lastIndex) {
+                    HorizontalDivider(color = mp.divider, thickness = 0.8.dp)
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CategoryEditorDialog(
-    existing: CategoryEntity?,
-    type: String,
+private fun CategoryEditDialog(
+    initial: CategoryEntity?,
     t: (String) -> String,
     onDismiss: () -> Unit,
-    onSave: (name: String, icon: String, colorHex: String) -> Unit,
+    onSave: (CategoryEntity) -> Unit
 ) {
-    var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
-    var icon by remember(existing) { mutableStateOf(existing?.icon ?: "🏷️") }
-    var selectedColor by remember(existing) {
-        mutableStateOf(existing?.color ?: COLOR_PALETTE.first())
-    }
-    var errorText by remember { mutableStateOf<String?>(null) }
+    val mp = LocalMoneyPalColors.current
+    var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
+    var icon by remember(initial) { mutableStateOf(initial?.icon ?: "🏷️") }
+    var colorHex by remember(initial) { mutableStateOf(initial?.color ?: "#007bff") }
+    var type by remember(initial) { mutableStateOf(initial?.type ?: "expense") }
+
+    val colorRows = remember { COLOR_PALETTE.chunked(12) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (existing != null) {
-                    t("categories.edit_category")
-                } else {
-                    t("categories.add_category")
-                },
+                text = if (initial != null) t("categories.edit_category").ifBlank { "Edit Category" }
+                else t("categories.add_category").ifBlank { "Add Category" },
+                fontWeight = FontWeight.Bold,
+                color = mp.primary
             )
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Live preview
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    val previewColor = parseHexColor(selectedColor)
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(previewColor.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(text = icon.ifBlank { "🏷️" }, fontSize = 24.sp)
-                    }
-                    Column {
-                        Text(
-                            text = name.ifBlank { t("categories.name_placeholder") },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (type == "income") t("add_transaction.income") else t("add_transaction.expense"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = {
-                        name = it
-                        errorText = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(t("categories.name_placeholder")) },
+                    onValueChange = { if (it.length <= 35) name = it },
+                    label = { Text(t("categories.name_placeholder").ifBlank { "Category Name" }) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
                 )
-
                 OutlinedTextField(
                     value = icon,
-                    onValueChange = {
-                        icon = it.take(4)
-                        errorText = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(t("categories.icon_placeholder")) },
+                    onValueChange = { icon = it },
+                    label = { Text(t("categories.icon_placeholder").ifBlank { "Emoji Icon (e.g. ☕)" }) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
                 )
-
-                // Quick emoji suggestions
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    QUICK_EMOJIS.forEach { emoji ->
-                        Surface(
+                    listOf("expense" to "Expense", "income" to "Income").forEach { (key, label) ->
+                        val active = type == key
+                        Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { icon = emoji },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (icon == emoji) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
+                                .background(if (active) mp.primary else Color(0xFFF1F3F4))
+                                .clickable { type = key }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(text = emoji, fontSize = 18.sp)
-                            }
+                            Text(
+                                text = label,
+                                color = if (active) Color.White else Color(0xFF222222),
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
-
-                if (errorText != null) {
-                    Text(
-                        text = errorText.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                // 36-color palette picker
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    COLOR_PALETTE.forEach { hex ->
-                        val isSelected = selectedColor.equals(hex, ignoreCase = true)
-                        val swatchColor = parseHexColor(hex)
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.border(
-                                            width = 2.5.dp,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            shape = CircleShape,
+                    colorRows.forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { hex ->
+                                val selected = colorHex.equals(hex, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(parseHexColor(hex))
+                                        .border(
+                                            width = if (selected) 3.dp else 1.dp,
+                                            color = if (selected) Color(0xFF222222) else Color.White,
+                                            shape = CircleShape
                                         )
-                                    } else {
-                                        Modifier
+                                        .clickable { colorHex = hex },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                )
-                                .clickable { selectedColor = hex },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                }
                             }
                         }
                     }
@@ -500,27 +357,24 @@ private fun CategoryEditorDialog(
         },
         confirmButton = {
             TextButton(
+                enabled = name.isNotBlank() && icon.isNotBlank(),
                 onClick = {
-                    val trimmedName = name.trim()
-                    val trimmedIcon = icon.trim()
-                    when {
-                        trimmedName.isEmpty() || trimmedIcon.isEmpty() -> {
-                            errorText = t("categories.error_name_icon")
-                        }
-                        trimmedName.length > 35 -> {
-                            errorText = t("categories.error_name_length")
-                        }
-                        else -> onSave(trimmedName, trimmedIcon, selectedColor)
-                    }
-                },
+                    onSave(
+                        CategoryEntity(
+                            id = initial?.id ?: "custom_${UUID.randomUUID().toString().take(8)}",
+                            name = name.trim(),
+                            icon = icon.trim(),
+                            color = colorHex,
+                            type = type
+                        )
+                    )
+                }
             ) {
-                Text(t("Save"))
+                Text(t("Save").ifBlank { "Save" }, color = mp.primary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(t("categories.cancel"))
-            }
-        },
+            TextButton(onClick = onDismiss) { Text(t("Cancel").ifBlank { "Cancel" }) }
+        }
     )
 }

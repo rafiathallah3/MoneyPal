@@ -1,7 +1,12 @@
 package com.anonymous.MoneyPal.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,21 +15,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,10 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
@@ -47,6 +52,8 @@ import com.anonymous.MoneyPal.ui.components.CalendarDayData
 import com.anonymous.MoneyPal.ui.components.CategoryDonutChart
 import com.anonymous.MoneyPal.ui.components.DonutSliceUi
 import com.anonymous.MoneyPal.ui.components.IncomeExpenseBarChart
+import com.anonymous.MoneyPal.ui.components.MoneyPalMainHeader
+import com.anonymous.MoneyPal.ui.components.MoneyPalTransactionCard
 import com.anonymous.MoneyPal.ui.components.TrendBarUi
 import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import java.time.LocalDate
@@ -60,32 +67,27 @@ fun AnalysisScreen(
     customCategories: List<CategoryEntity>,
     settings: UserSettings,
     t: (String) -> String,
+    onOpenDrawer: () -> Unit,
+    onEditTransaction: (TransactionEntity) -> Unit = {},
+    onDeleteTransaction: (String) -> Unit = {}
 ) {
-    val extendedColors = LocalMoneyPalColors.current
-    var mode by remember { mutableStateOf(SummaryMode.MONTH) }
-    var referenceDate by remember { mutableStateOf(LocalDate.now()) }
-    var selectedType by remember { mutableStateOf("expense") }
-    var selectedCalendarDay by remember(referenceDate) { mutableStateOf<Int?>(null) }
+    val mp = LocalMoneyPalColors.current
+    var summaryMode by remember { mutableStateOf(SummaryMode.MONTH) }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var transactionType by remember { mutableStateOf("expense") }
+    var selectedDay by remember { mutableStateOf<Int?>(null) }
+    var selectedSlice by remember { mutableStateOf<DonutSliceUi?>(null) }
 
-    val periodTransactions = remember(transactions, mode, referenceDate) {
-        MoneyPalAnalytics.filterByPeriod(transactions, mode, referenceDate)
-    }
-    val typeTransactions = remember(periodTransactions, selectedType) {
-        periodTransactions.filter { it.type == selectedType }
-    }
-    val totalForType = remember(typeTransactions) {
-        typeTransactions.sumOf { it.amount }
-    }
-    val averagePerTx = remember(typeTransactions, totalForType) {
-        if (typeTransactions.isEmpty()) 0.0 else totalForType / typeTransactions.size
+    val periodTransactions = remember(transactions, summaryMode, selectedDate) {
+        MoneyPalAnalytics.filterByPeriod(transactions, summaryMode, selectedDate)
     }
 
-    val slices = remember(periodTransactions, selectedType, customCategories, settings.languageCode, settings.currencySymbol) {
+    val slices = remember(periodTransactions, transactionType, customCategories, settings) {
         MoneyPalAnalytics.categoryBreakdown(
             transactions = periodTransactions,
-            type = selectedType,
+            type = transactionType,
             customCategories = customCategories,
-            lang = settings.languageCode,
+            lang = settings.languageCode
         ).map { slice ->
             DonutSliceUi(
                 id = slice.categoryId,
@@ -93,320 +95,300 @@ fun AnalysisScreen(
                 icon = slice.icon,
                 colorHex = slice.colorHex,
                 amountText = MoneyPalAnalytics.formatCurrency(slice.amount, settings.currencySymbol),
-                percentage = slice.percentage,
+                percentage = slice.percentage
             )
         }
     }
 
-    val trendBars = remember(transactions, mode, referenceDate) {
-        val raw = MoneyPalAnalytics.trendSeries(transactions, mode, referenceDate)
-        if (mode == SummaryMode.MONTH && raw.size > 12) {
-            // Group days into 5 clean buckets so X-axis labels remain legible
-            val bucketSize = 6
-            raw.chunked(bucketSize).map { chunk ->
-                val startDay = chunk.first().label
-                val endDay = chunk.last().label
-                val label = if (startDay == endDay) startDay else "$startDay-$endDay"
-                TrendBarUi(
-                    label = label,
-                    income = chunk.sumOf { it.income },
-                    expense = chunk.sumOf { it.expense },
-                )
+    val totalForType = remember(periodTransactions, transactionType) {
+        periodTransactions.filter { it.type == transactionType }.sumOf { it.amount }
+    }
+
+    val trendBars = remember(transactions, summaryMode, selectedDate) {
+        val trendMode = if (summaryMode == SummaryMode.DAY) SummaryMode.MONTH else summaryMode
+        MoneyPalAnalytics.trendSeries(transactions, trendMode, selectedDate).map { pt ->
+            TrendBarUi(label = pt.label, income = pt.income, expense = pt.expense)
+        }
+    }
+
+    val yearMonth = YearMonth.from(selectedDate)
+    val calendarDays = remember(transactions, yearMonth) {
+        val monthPrefix = yearMonth.toString()
+        val map = mutableMapOf<Int, Pair<Double, Double>>()
+        for (tx in transactions) {
+            if (tx.date.startsWith(monthPrefix)) {
+                val day = tx.date.substring(8, 10).toIntOrNull() ?: continue
+                val cur = map[day] ?: (0.0 to 0.0)
+                map[day] = if (tx.type == "income") (cur.first + tx.amount) to cur.second
+                else cur.first to (cur.second + tx.amount)
             }
-        } else {
-            raw.map { TrendBarUi(label = it.label, income = it.income, expense = it.expense) }
+        }
+        map.mapValues { (day, pair) -> CalendarDayData(day, pair.first, pair.second) }
+    }
+
+    val periodLabel = remember(selectedDate, summaryMode) {
+        when (summaryMode) {
+            SummaryMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+            SummaryMode.YEAR -> selectedDate.year.toString()
+            else -> t("all_time").ifBlank { "All Time" }
         }
     }
 
-    val currentYearMonth = remember(referenceDate) { YearMonth.from(referenceDate) }
-    val calendarDaysData = remember(periodTransactions, mode, currentYearMonth) {
-        if (mode != SummaryMode.MONTH) {
-            emptyMap()
-        } else {
-            val map = mutableMapOf<Int, CalendarDayData>()
-            periodTransactions.forEach { tx ->
-                val day = tx.date.take(10).takeLast(2).toIntOrNull() ?: return@forEach
-                val existing = map[day] ?: CalendarDayData(day, 0.0, 0.0)
-                map[day] = if (tx.type == "income") {
-                    existing.copy(income = existing.income + tx.amount)
-                } else {
-                    existing.copy(expense = existing.expense + tx.amount)
-                }
-            }
-            map
-        }
-    }
-
-    val monthFmt = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
-    val periodLabel = remember(mode, referenceDate) {
-        when (mode) {
-            SummaryMode.MONTH -> referenceDate.format(monthFmt)
-            SummaryMode.YEAR -> referenceDate.year.toString()
-            SummaryMode.ALL -> t("all_time")
-            SummaryMode.DAY -> referenceDate.toString()
-        }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(mp.backgroundBrush)
     ) {
-        // Month / Year / All-Time switcher
-        item(key = "period_switcher") {
-            val modes = listOf(
-                SummaryMode.MONTH to t("month"),
-                SummaryMode.YEAR to t("year"),
-                SummaryMode.ALL to t("all_time"),
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                modes.forEachIndexed { index, (m, label) ->
-                    SegmentedButton(
-                        selected = mode == m,
-                        onClick = { mode = m },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+        MoneyPalMainHeader(
+            subtitle = t("tabs.analysis").takeUnless { it == "tabs.analysis" } ?: "Analysis",
+            onOpenDrawer = onOpenDrawer
+        )
+
+        LazyColumn(
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Period Navigator
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        enabled = summaryMode != SummaryMode.ALL,
+                        onClick = {
+                            selectedDate = if (summaryMode == SummaryMode.MONTH) selectedDate.minusMonths(1)
+                            else selectedDate.minusYears(1)
+                        }
                     ) {
-                        Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronLeft,
+                            contentDescription = "Previous",
+                            tint = if (summaryMode != SummaryMode.ALL) mp.primary else mp.divider,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                    Text(
+                        text = periodLabel,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = mp.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        enabled = summaryMode != SummaryMode.ALL,
+                        onClick = {
+                            selectedDate = if (summaryMode == SummaryMode.MONTH) selectedDate.plusMonths(1)
+                            else selectedDate.plusYears(1)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "Next",
+                            tint = if (summaryMode != SummaryMode.ALL) mp.primary else mp.divider,
+                            modifier = Modifier.size(30.dp)
+                        )
                     }
                 }
             }
-        }
 
-        // Date navigation (Month / Year modes)
-        if (mode != SummaryMode.ALL) {
-            item(key = "date_nav") {
+            // Month / Year / All Time pill bar
+            item {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(24.dp),
+                    color = mp.card,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        IconButton(
-                            onClick = {
-                                referenceDate = if (mode == SummaryMode.MONTH) {
-                                    referenceDate.minusMonths(1)
-                                } else {
-                                    referenceDate.minusYears(1)
-                                }
-                            },
-                        ) {
-                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous")
-                        }
-
-                        Text(
-                            text = periodLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { referenceDate = LocalDate.now() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-
-                        IconButton(
-                            onClick = {
-                                referenceDate = if (mode == SummaryMode.MONTH) {
-                                    referenceDate.plusMonths(1)
-                                } else {
-                                    referenceDate.plusYears(1)
-                                }
-                            },
-                        ) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next")
+                        listOf(
+                            SummaryMode.MONTH to t("summary.Month").ifBlank { "Month" },
+                            SummaryMode.YEAR to t("summary.Year").ifBlank { "Year" },
+                            SummaryMode.ALL to t("all_time").ifBlank { "All Time" }
+                        ).forEach { (mode, label) ->
+                            val isActive = summaryMode == mode
+                            val scale by animateFloatAsState(
+                                targetValue = if (isActive) 1.04f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "analysisModeScale"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .scale(scale)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (isActive) mp.primary else Color.Transparent)
+                                    .clickable { summaryMode = mode }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isActive) Color.White else mp.textSecondary
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Expense / Income toggle
-        item(key = "type_toggle") {
-            val types = listOf(
-                "expense" to t("add_transaction.expense"),
-                "income" to t("add_transaction.income"),
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                types.forEachIndexed { index, (typeKey, label) ->
-                    SegmentedButton(
-                        selected = selectedType == typeKey,
-                        onClick = { selectedType = typeKey },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = types.size),
+            // Expense / Income Toggle
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = mp.card,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(text = label)
+                        listOf(
+                            "expense" to (t("summary.expenses").ifBlank { "Expenses" } to mp.expense),
+                            "income" to (t("summary.income").ifBlank { "Income" } to mp.income)
+                        ).forEach { (typeKey, pair) ->
+                            val active = transactionType == typeKey
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (active) pair.second else Color.Transparent)
+                                    .clickable { transactionType = typeKey }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = pair.first,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) Color.White else mp.textSecondary
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        // Quick metrics row
-        item(key = "metrics_row") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            // Donut Chart Card
+            item {
                 Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    color = mp.card,
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = t("total_for_period"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = MoneyPalAnalytics.formatCurrency(totalForType, settings.currencySymbol),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = if (transactionType == "expense") "Spending Breakdown" else "Income Breakdown",
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (selectedType == "income") extendedColors.income else extendedColors.expense,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            color = mp.primary
                         )
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = t("average_per_transaction"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = MoneyPalAnalytics.formatCurrency(averagePerTx, settings.currencySymbol),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Category Donut Chart Card
-        item(key = "donut_card") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = t("by_category"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (slices.isEmpty()) {
-                        Text(
-                            text = if (selectedType == "income") {
-                                t("no_income_data_for_pie_chart")
-                            } else {
-                                t("no_expense_data_for_pie_chart")
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                        )
-                    } else {
+                        Spacer(modifier = Modifier.height(14.dp))
                         CategoryDonutChart(
                             slices = slices,
-                            centerTitle = if (selectedType == "income") {
-                                t("summary.income")
-                            } else {
-                                t("summary.expenses")
-                            },
-                            centerValue = MoneyPalAnalytics.formatCurrency(
-                                totalForType,
-                                settings.currencySymbol,
-                            ),
+                            centerTitle = if (transactionType == "expense") "Expenses" else "Income",
+                            centerValue = MoneyPalAnalytics.formatCurrency(totalForType, settings.currencySymbol),
+                            onSliceClick = { slice -> selectedSlice = slice }
                         )
                     }
                 }
             }
-        }
 
-        // Income vs Expense Trend Bar Chart Card
-        item(key = "trend_card") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = if (selectedType == "income") {
-                            t("income_over_time")
-                        } else {
-                            t("spending_over_time")
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    IncomeExpenseBarChart(
-                        points = trendBars,
-                        incomeLabel = t("summary.income"),
-                        expenseLabel = t("summary.expenses"),
-                    )
-                }
-            }
-        }
-
-        // Balance Calendar Card (Month mode only)
-        if (mode == SummaryMode.MONTH) {
-            item(key = "calendar_card") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
+            // Trend Bar Chart Card
+            item {
+                Surface(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    color = mp.card,
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = t("monthly_balance_calendar"),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "Income vs Expenses Trend",
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
+                            color = mp.primary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        BalanceCalendar(
-                            yearMonth = currentYearMonth,
-                            daysData = calendarDaysData,
-                            selectedDay = selectedCalendarDay,
-                            onDayClick = { day ->
-                                selectedCalendarDay = if (selectedCalendarDay == day) null else day
-                            },
-                            currencySymbol = settings.currencySymbol,
+                        IncomeExpenseBarChart(
+                            points = trendBars,
+                            incomeLabel = t("summary.income").ifBlank { "Income" },
+                            expenseLabel = t("summary.expenses").ifBlank { "Expenses" }
                         )
                     }
                 }
             }
+
+            // Balance Calendar (Month mode)
+            if (summaryMode == SummaryMode.MONTH) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = mp.card,
+                        shadowElevation = 3.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Balance Calendar",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = mp.primary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            BalanceCalendar(
+                                yearMonth = yearMonth,
+                                daysData = calendarDays,
+                                selectedDay = selectedDay,
+                                onDayClick = { day -> selectedDay = if (selectedDay == day) null else day },
+                                currencySymbol = settings.currencySymbol
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    // Category Detail Modal (when user taps a slice/legend row, matching analysis.tsx)
+    selectedSlice?.let { slice ->
+        val catTxs = periodTransactions.filter {
+            it.type == transactionType && (it.category ?: if (transactionType == "income") "other_income" else "other_expense") == slice.id
+        }
+        AlertDialog(
+            onDismissRequest = { selectedSlice = null },
+            title = { Text("${slice.icon} ${slice.label} (${slice.amountText})") },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(catTxs, key = { it.id }) { tx ->
+                        MoneyPalTransactionCard(
+                            transaction = tx,
+                            customCategories = customCategories,
+                            currencySymbol = settings.currencySymbol,
+                            languageCode = settings.languageCode,
+                            onEdit = {
+                                selectedSlice = null
+                                onEditTransaction(tx)
+                            },
+                            onDelete = {
+                                onDeleteTransaction(tx.id)
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedSlice = null }) { Text("Close") }
+            }
+        )
     }
 }
