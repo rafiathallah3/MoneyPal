@@ -1,5 +1,6 @@
 package com.anonymous.MoneyPal.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,15 +22,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,9 +52,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.anonymous.MoneyPal.BuildConfig
 import com.anonymous.MoneyPal.data.local.CURRENCIES
 import com.anonymous.MoneyPal.data.local.LANGUAGES
 import com.anonymous.MoneyPal.data.local.UserSettings
@@ -53,10 +66,14 @@ import com.anonymous.MoneyPal.ui.components.MoneyPalSideHeader
 import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 
 /**
- * Exact port of MoneyPal's app/preferences.tsx:
- * - Side header over gradient background
- * - Clean white 16dp cards with 44dp #e3f2fd circular icon badges + chevron / Switch
- * - Modal pickers for Theme, Currency (7), Language (8 with flags), and Daily Reminder time.
+ * 1:1 port of MoneyPal's app/preferences.tsx + Theme selector:
+ * - Theme (System / Light / Dark)
+ * - Currency Symbol
+ * - Translation (8 languages)
+ * - Daily Reminder (Switch + Notification Time pill)
+ * - Lock Screen (4-digit PIN setup + optional hint, PIN verify to disable)
+ * - Privacy Policy (in-app modal)
+ * - Footer: MoneyPal / Version v2.0.0 / Developed by Rafi
  */
 @Composable
 fun PreferencesScreen(
@@ -66,16 +83,22 @@ fun PreferencesScreen(
     onThemeChange: (String) -> Unit,
     onCurrencyChange: (String) -> Unit,
     onLanguageChange: (String) -> Unit,
-    onReminderChange: (Boolean, Int, Int) -> Unit
+    onReminderChange: (Boolean, Int, Int) -> Unit,
+    onSetPin: (pin: String, hint: String) -> Unit,
+    onClearPin: () -> Unit
 ) {
     val mp = LocalMoneyPalColors.current
     var showThemeModal by remember { mutableStateOf(false) }
     var showCurrencyModal by remember { mutableStateOf(false) }
     var showLanguageModal by remember { mutableStateOf(false) }
     var showTimeModal by remember { mutableStateOf(false) }
+    var showPrivacyModal by remember { mutableStateOf(false) }
+    var pinModalMode by remember { mutableStateOf<String?>(null) } // "setup" or "verify"
+
     var editHour by remember(settings.reminderHour) { mutableIntStateOf(settings.reminderHour) }
     var editMinute by remember(settings.reminderMinute) { mutableIntStateOf(settings.reminderMinute) }
 
+    val lockScreenEnabled = settings.pin.length == 4
     val currentLangLabel = LANGUAGES.find { it.code == settings.languageCode }?.label ?: "English"
     val currentThemeLabel = when (settings.themeMode) {
         "dark" -> "Dark"
@@ -83,13 +106,15 @@ fun PreferencesScreen(
         else -> "System"
     }
 
+    fun tr(key: String, fallback: String): String = t(key).takeUnless { it == key } ?: fallback
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(mp.backgroundBrush)
     ) {
         MoneyPalSideHeader(
-            title = t("preferences.title").ifBlank { "Preferences" },
+            title = tr("preferences.title", "Preferences"),
             icon = Icons.Rounded.Settings,
             onBack = onBack
         )
@@ -111,16 +136,16 @@ fun PreferencesScreen(
 
             PreferenceRowCard(
                 icon = Icons.Rounded.AttachMoney,
-                title = t("preferences.currency").ifBlank { "Currency" },
-                subtitle = t("preferences.currency_sub").ifBlank { "Choose your currency" },
+                title = tr("preferences.currency", "Currency Symbol"),
+                subtitle = tr("preferences.currency_sub", "Choose your preferred currency"),
                 trailingValue = settings.currencySymbol,
                 onClick = { showCurrencyModal = true }
             )
 
             PreferenceRowCard(
                 icon = Icons.Rounded.Language,
-                title = t("preferences.translation").ifBlank { "Language" },
-                subtitle = t("preferences.translation_sub").ifBlank { "Select app language" },
+                title = tr("preferences.translation", "Translation"),
+                subtitle = tr("preferences.translation_sub", "Choose your language"),
                 trailingValue = currentLangLabel,
                 onClick = { showLanguageModal = true }
             )
@@ -149,13 +174,13 @@ fun PreferencesScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = t("preferences.notification").ifBlank { "Daily Reminder" },
+                                text = tr("preferences.notification", "Daily Reminder"),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = mp.text
                             )
                             Text(
-                                text = t("preferences.notification_sub").ifBlank { "Remind to track daily expenses" },
+                                text = tr("preferences.notification_sub", "Get notified to track your expenses"),
                                 fontSize = 13.sp,
                                 color = mp.textSecondary
                             )
@@ -164,7 +189,11 @@ fun PreferencesScreen(
                             checked = settings.reminderEnabled,
                             onCheckedChange = { enabled ->
                                 onReminderChange(enabled, settings.reminderHour, settings.reminderMinute)
-                            }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = mp.primary,
+                                checkedTrackColor = mp.bar
+                            )
                         )
                     }
                     if (settings.reminderEnabled) {
@@ -187,6 +216,92 @@ fun PreferencesScreen(
                         }
                     }
                 }
+            }
+
+            // Lock Screen Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = mp.card,
+                shadowElevation = 3.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(mp.bar),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = mp.primary)
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("preferences.lock_screen", "Lock Screen"),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = mp.text
+                        )
+                        Text(
+                            text = tr("preferences.lock_screen_sub", "Protect your app with a PIN"),
+                            fontSize = 13.sp,
+                            color = mp.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = lockScreenEnabled,
+                        onCheckedChange = { enable ->
+                            pinModalMode = if (enable) "setup" else "verify"
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = mp.primary,
+                            checkedTrackColor = mp.bar
+                        )
+                    )
+                }
+            }
+
+            // Privacy Policy Card
+            PreferenceRowCard(
+                icon = Icons.Rounded.Description,
+                title = tr("preferences.privacy", "Privacy Policy"),
+                subtitle = tr("preferences.privacy_sub", "Read our privacy terms"),
+                trailingValue = "",
+                onClick = { showPrivacyModal = true }
+            )
+
+            // Footer matching MoneyPal v1
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "MoneyPal",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = mp.primary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Version v${BuildConfig.VERSION_NAME.substringBefore("-")}",
+                    fontSize = 14.sp,
+                    color = mp.textSecondary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Developed by Rafi",
+                    fontSize = 13.sp,
+                    fontStyle = FontStyle.Italic,
+                    color = mp.textSecondary
+                )
             }
         }
     }
@@ -224,7 +339,7 @@ fun PreferencesScreen(
     if (showCurrencyModal) {
         AlertDialog(
             onDismissRequest = { showCurrencyModal = false },
-            title = { Text(t("preferences.select_currency").ifBlank { "Select Currency" }, fontWeight = FontWeight.Bold, color = mp.primary) },
+            title = { Text(tr("preferences.select_currency", "Select Currency"), fontWeight = FontWeight.Bold, color = mp.primary) },
             text = {
                 Column {
                     CURRENCIES.forEach { cur ->
@@ -254,7 +369,7 @@ fun PreferencesScreen(
     if (showLanguageModal) {
         AlertDialog(
             onDismissRequest = { showLanguageModal = false },
-            title = { Text(t("preferences.translation").ifBlank { "Select Language" }, fontWeight = FontWeight.Bold, color = mp.primary) },
+            title = { Text(tr("preferences.select_language", "Select Language"), fontWeight = FontWeight.Bold, color = mp.primary) },
             text = {
                 Column {
                     LANGUAGES.forEach { lang ->
@@ -313,6 +428,251 @@ fun PreferencesScreen(
             dismissButton = { TextButton(onClick = { showTimeModal = false }) { Text("Cancel") } }
         )
     }
+
+    if (showPrivacyModal) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyModal = false },
+            title = {
+                Text(
+                    text = tr("preferences.privacy", "Privacy Policy"),
+                    fontWeight = FontWeight.Bold,
+                    color = mp.primary
+                )
+            },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = tr(
+                            "preferences.privacy_text",
+                            "MoneyPal respects your privacy. All your financial records, categories, budgets, and receipt photos are stored locally on your device. Cloud backups are only uploaded to your own private Google Drive app data folder when you explicitly choose to back up. We do not collect, sell, or share your personal financial data."
+                        ),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = mp.text
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showPrivacyModal = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = mp.primary)
+                ) {
+                    Text(tr("general.close", "Close"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    if (pinModalMode != null) {
+        PinSetupVerifyDialog(
+            mode = pinModalMode!!,
+            existingPin = settings.pin,
+            t = t,
+            onDismiss = { pinModalMode = null },
+            onPinCreated = { newPin, hint ->
+                onSetPin(newPin, hint)
+                pinModalMode = null
+            },
+            onPinVerifiedToDisable = {
+                onClearPin()
+                pinModalMode = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun PinSetupVerifyDialog(
+    mode: String, // "setup" or "verify"
+    existingPin: String,
+    t: (String) -> String,
+    onDismiss: () -> Unit,
+    onPinCreated: (pin: String, hint: String) -> Unit,
+    onPinVerifiedToDisable: () -> Unit
+) {
+    val mp = LocalMoneyPalColors.current
+    var currentPin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf("") }
+    var hint by remember { mutableStateOf("") }
+
+    val isSetup = mode == "setup"
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = mp.card,
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isSetup) "Set Up PIN" else "Verify PIN",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = mp.primary
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = mp.textSecondary)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (isSetup) {
+                        "Enter a 4-digit PIN to lock your app"
+                    } else {
+                        "Enter your current PIN to disable lock screen"
+                    },
+                    fontSize = 14.sp,
+                    color = mp.textSecondary,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 4 PIN boxes
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(4) { idx ->
+                        val filled = currentPin.length > idx
+                        val hasError = pinError.isNotEmpty()
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = when {
+                                filled && hasError -> Color(0xFFE74C3C)
+                                filled -> mp.primary
+                                else -> mp.bar
+                            },
+                            border = BorderStroke(1.dp, if (hasError) Color(0xFFE74C3C) else mp.divider),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (filled) {
+                                    Text(
+                                        text = currentPin[idx].toString(),
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (pinError.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = pinError,
+                        fontSize = 13.sp,
+                        color = Color(0xFFE74C3C),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                if (isSetup) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = hint,
+                        onValueChange = { if (it.length <= 30) hint = it },
+                        label = {
+                            Text(
+                                t("welcome.pin_hint").takeUnless { it == "welcome.pin_hint" }
+                                    ?: "PIN Hint (Optional)"
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                t("welcome.pin_hint_placeholder").takeUnless { it == "welcome.pin_hint_placeholder" }
+                                    ?: "e.g., Year of birth"
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Compact 3x4 keypad
+                val rows = listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9"),
+                    listOf("C", "0", "⌫")
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            row.forEach { key ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = mp.bar,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            when (key) {
+                                                "C" -> {
+                                                    currentPin = ""
+                                                    pinError = ""
+                                                }
+                                                "⌫" -> {
+                                                    currentPin = currentPin.dropLast(1)
+                                                    pinError = ""
+                                                }
+                                                else -> {
+                                                    if (currentPin.length < 4) {
+                                                        val updated = currentPin + key
+                                                        currentPin = updated
+                                                        pinError = ""
+                                                        if (updated.length == 4) {
+                                                            if (isSetup) {
+                                                                onPinCreated(updated, hint)
+                                                            } else {
+                                                                if (updated == existingPin) {
+                                                                    onPinVerifiedToDisable()
+                                                                } else {
+                                                                    pinError = "Incorrect PIN. Try again."
+                                                                    currentPin = ""
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = key,
+                                            fontSize = if (key == "C" || key == "⌫") 17.sp else 20.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (key == "C" || key == "⌫") mp.textSecondary else mp.text
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -352,13 +712,15 @@ private fun PreferenceRowCard(
                 Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = mp.text)
                 Text(text = subtitle, fontSize = 13.sp, color = mp.textSecondary)
             }
-            Text(
-                text = trailingValue,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = mp.primary
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+            if (trailingValue.isNotEmpty()) {
+                Text(
+                    text = trailingValue,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = mp.primary
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,

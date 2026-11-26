@@ -144,6 +144,14 @@ class MoneyPalRepository(
         settingsStore.setHasLaunched(hasLaunched)
     }
 
+    suspend fun setPin(pin: String, hint: String) {
+        settingsStore.setPin(pin, hint)
+    }
+
+    suspend fun clearPin() {
+        settingsStore.clearPin()
+    }
+
     suspend fun copyReceiptImageToInternalStorage(sourceUri: Uri): String? =
         withContext(Dispatchers.IO) {
             runCatching {

@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -81,6 +82,7 @@ import com.anonymous.MoneyPal.ui.screens.BackupRestoreScreen
 import com.anonymous.MoneyPal.ui.screens.BudgetScreen
 import com.anonymous.MoneyPal.ui.screens.CategoriesScreen
 import com.anonymous.MoneyPal.ui.screens.ExportRecordScreen
+import com.anonymous.MoneyPal.ui.screens.LockScreen
 import com.anonymous.MoneyPal.ui.screens.PreferencesScreen
 import com.anonymous.MoneyPal.ui.screens.RecordsScreen
 import com.anonymous.MoneyPal.ui.screens.WelcomeScreen
@@ -90,7 +92,9 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
+import java.util.UUID
 
 private enum class PendingDriveOp { BACKUP, RESTORE }
 
@@ -103,14 +107,37 @@ class MainActivity : ComponentActivity() {
     private var pendingDriveOp: PendingDriveOp? = null
     private var pendingCsvRange: Pair<LocalDate?, LocalDate?> = null to null
     private var pendingReminderSchedule: Pair<Int, Int>? = null
+    private var pendingCameraFilePath: String? = null
+    private var suppressNextBackgroundLock: Boolean = false
     private val pendingPickedImageUri = mutableStateOf<String?>(null)
     private val showThankYouModal = mutableStateOf(false)
+    private val isAppLocked = mutableStateOf(true)
 
     private val pickReceiptLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             pendingPickedImageUri.value = uri.toString()
+        }
+    }
+
+    private val takePhotoLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val path = pendingCameraFilePath
+        pendingCameraFilePath = null
+        if (success && !path.isNullOrBlank()) {
+            pendingPickedImageUri.value = path
+        }
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            viewModel.showStatusMessage("Camera permission denied")
         }
     }
 
@@ -198,6 +225,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (suppressNextBackgroundLock) {
+            suppressNextBackgroundLock = false
+        } else if (!isChangingConfigurations && viewModel.uiState.value.settings.pin.length == 4) {
+            isAppLocked.value = true
+        }
+    }
+
+    private fun launchCameraCapture() {
+        runCatching {
+            val receiptsDir = File(filesDir, "receipts").apply { mkdirs() }
+            val photoFile = File(receiptsDir, "camera_${UUID.randomUUID()}.jpg")
+            pendingCameraFilePath = photoFile.absolutePath
+            val contentUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                photoFile
+            )
+            suppressNextBackgroundLock = true
+            takePhotoLauncher.launch(contentUri)
+        }.onFailure { err ->
+            pendingCameraFilePath = null
+            viewModel.showStatusMessage("Could not open camera: ${err.message}")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -211,29 +265,50 @@ class MainActivity : ComponentActivity() {
                     pendingImageUri = pendingPickedImageUri.value,
                     isSupportAdReady = isSupportAdReady,
                     showThankYou = showThankYouModal.value,
+                    isLocked = isAppLocked.value,
+                    onUnlock = { isAppLocked.value = false },
                     onDismissThankYou = { showThankYouModal.value = false },
                     onClearPendingImage = { pendingPickedImageUri.value = null },
+                    onTakePhoto = {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            launchCameraCapture()
+                        } else {
+                            suppressNextBackgroundLock = true
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
                     onPickReceipt = {
+                        suppressNextBackgroundLock = true
                         pickReceiptLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
                     onExportCsv = { start, end ->
+                        suppressNextBackgroundLock = true
                         pendingCsvRange = start to end
                         exportCsvLauncher.launch("moneypal_${LocalDate.now()}.csv")
                     },
                     onExportLocalJson = {
+                        suppressNextBackgroundLock = true
                         exportJsonLauncher.launch("moneypal-backup-${LocalDate.now()}.json")
                     },
                     onPickLocalJson = {
+                        suppressNextBackgroundLock = true
                         importJsonLauncher.launch(arrayOf("application/json", "*/*"))
                     },
-                    onBackupDrive = { startDriveAuth(PendingDriveOp.BACKUP) },
-                    onRestoreDrive = { startDriveAuth(PendingDriveOp.RESTORE) },
+                    onBackupDrive = {
+                        suppressNextBackgroundLock = true
+                        startDriveAuth(PendingDriveOp.BACKUP)
+                    },
+                    onRestoreDrive = {
+                        suppressNextBackgroundLock = true
+                        startDriveAuth(PendingDriveOp.RESTORE)
+                    },
                     onToggleReminder = { enabled, hour, minute ->
                         if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                         ) {
+                            suppressNextBackgroundLock = true
                             pendingReminderSchedule = hour to minute
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
@@ -241,6 +316,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onRateApp = {
+                        suppressNextBackgroundLock = true
                         runCatching {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_STORE_URL)))
                         }.onFailure {
@@ -248,10 +324,14 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onSupportAd = {
+                        suppressNextBackgroundLock = true
                         SupportAdManager.showSupportAd(
                             activity = this,
                             onRewardEarned = { showThankYouModal.value = true },
-                            onNotReady = { viewModel.showStatusMessage("Support ad is still loading. Please try again in a moment.") }
+                            onNotReady = {
+                                suppressNextBackgroundLock = false
+                                viewModel.showStatusMessage("Support ad is still loading. Please try again in a moment.")
+                            }
                         )
                     }
                 )
@@ -302,8 +382,11 @@ private fun MoneyPalRootHost(
     pendingImageUri: String?,
     isSupportAdReady: Boolean,
     showThankYou: Boolean,
+    isLocked: Boolean,
+    onUnlock: () -> Unit,
     onDismissThankYou: () -> Unit,
     onClearPendingImage: () -> Unit,
+    onTakePhoto: () -> Unit,
     onPickReceipt: () -> Unit,
     onExportCsv: (LocalDate?, LocalDate?) -> Unit,
     onExportLocalJson: () -> Unit,
@@ -329,17 +412,24 @@ private fun MoneyPalRootHost(
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
-    val isOnSideOrWelcome = !state.settings.hasLaunched || activeDrawerScreen != null
+    val showLockOverlay = isLocked && state.settings.hasLaunched && state.settings.pin.length == 4
+    val isAddTxOpen = showAddTxSheet || editingTransaction != null
+    val isOnSideOrWelcome = !state.settings.hasLaunched || activeDrawerScreen != null || isAddTxOpen
 
     // Dynamically adjust status bar & Android navigation bar icon contrast so they are NEVER invisible!
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         val controller = WindowCompat.getInsetsController(window, view)
-        // On light side screens / Welcome, top background is light -> dark status icons.
-        // On main tabs, top header is solid #007bff blue -> white status icons.
-        controller.isAppearanceLightStatusBars = !mp.isDark && isOnSideOrWelcome
-        // Bottom background is light gradient / #f8f9fa in light mode -> dark nav bar icons!
-        controller.isAppearanceLightNavigationBars = !mp.isDark
+        if (showLockOverlay) {
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+        } else {
+            // On light side screens / Welcome, top background is light -> dark status icons.
+            // On main tabs, top header is solid #007bff blue -> white status icons.
+            controller.isAppearanceLightStatusBars = !mp.isDark && isOnSideOrWelcome
+            // Bottom background is light gradient / #f8f9fa in light mode -> dark nav bar icons!
+            controller.isAppearanceLightNavigationBars = !mp.isDark
+        }
     }
 
     // Native Android Back button smoothly returns from side screens
@@ -485,7 +575,17 @@ private fun MoneyPalRootHost(
                                 onThemeChange = viewModel::setThemeMode,
                                 onCurrencyChange = viewModel::setCurrencySymbol,
                                 onLanguageChange = viewModel::setLanguageCode,
-                                onReminderChange = onToggleReminder
+                                onReminderChange = onToggleReminder,
+                                onSetPin = { newPin, hint ->
+                                    viewModel.setPin(newPin, hint)
+                                    onUnlock()
+                                    viewModel.showStatusMessage("PIN lock enabled")
+                                },
+                                onClearPin = {
+                                    viewModel.clearPin()
+                                    onUnlock()
+                                    viewModel.showStatusMessage("PIN lock disabled")
+                                }
                             )
                         }
                     }
@@ -614,48 +714,60 @@ private fun MoneyPalRootHost(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 76.dp)
         )
-    }
 
-    if (showAddTxSheet || editingTransaction != null) {
-        AddTransactionSheet(
-            initialTransaction = editingTransaction,
-            customCategories = state.customCategories,
-            settings = state.settings,
-            pendingImageUri = pendingImageUri,
-            onClearPendingImage = onClearPendingImage,
-            t = t,
-            onPickImage = onPickReceipt,
-            onDismiss = {
-                showAddTxSheet = false
-                editingTransaction = null
-                onClearPendingImage()
-            },
-            onSave = { title, amount, type, date, description, categoryId, imageUri, isRecurring, recurrenceInterval, recurrenceEndType, recurrenceCount ->
-                viewModel.saveTransaction(
-                    existing = editingTransaction,
-                    title = title,
-                    amount = amount,
-                    type = type,
-                    date = date,
-                    description = description,
-                    categoryId = categoryId,
-                    imageUri = imageUri,
-                    isRecurring = isRecurring,
-                    recurrenceInterval = recurrenceInterval,
-                    recurrenceEndType = recurrenceEndType,
-                    recurrenceCount = recurrenceCount
-                )
-                showAddTxSheet = false
-                editingTransaction = null
-                onClearPendingImage()
-            },
-            onDelete = { id ->
-                viewModel.deleteTransaction(id)
-                showAddTxSheet = false
-                editingTransaction = null
-                onClearPendingImage()
-            }
-        )
+        if (isAddTxOpen) {
+            AddTransactionSheet(
+                initialTransaction = editingTransaction,
+                transactions = state.transactions,
+                budgets = state.budgets,
+                customCategories = state.customCategories,
+                settings = state.settings,
+                pendingImageUri = pendingImageUri,
+                onClearPendingImage = onClearPendingImage,
+                t = t,
+                onTakePhoto = onTakePhoto,
+                onPickImage = onPickReceipt,
+                onDismiss = {
+                    showAddTxSheet = false
+                    editingTransaction = null
+                    onClearPendingImage()
+                },
+                onSave = { title, amount, type, date, description, categoryId, imageUri, isRecurring, recurrenceInterval, recurrenceEndType, recurrenceCount ->
+                    viewModel.saveTransaction(
+                        existing = editingTransaction,
+                        title = title,
+                        amount = amount,
+                        type = type,
+                        date = date,
+                        description = description,
+                        categoryId = categoryId,
+                        imageUri = imageUri,
+                        isRecurring = isRecurring,
+                        recurrenceInterval = recurrenceInterval,
+                        recurrenceEndType = recurrenceEndType,
+                        recurrenceCount = recurrenceCount
+                    )
+                    showAddTxSheet = false
+                    editingTransaction = null
+                    onClearPendingImage()
+                },
+                onDelete = { id ->
+                    viewModel.deleteTransaction(id)
+                    showAddTxSheet = false
+                    editingTransaction = null
+                    onClearPendingImage()
+                }
+            )
+        }
+
+        if (showLockOverlay) {
+            LockScreen(
+                expectedPin = state.settings.pin,
+                pinHint = state.settings.pinHint,
+                t = t,
+                onUnlock = onUnlock
+            )
+        }
     }
 
     if (showResetConfirm) {

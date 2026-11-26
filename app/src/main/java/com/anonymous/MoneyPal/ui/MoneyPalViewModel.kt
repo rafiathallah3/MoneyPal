@@ -245,6 +245,18 @@ class MoneyPalViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setPin(pin: String, hint: String) {
+        viewModelScope.launch {
+            repository.setPin(pin, hint)
+        }
+    }
+
+    fun clearPin() {
+        viewModelScope.launch {
+            repository.clearPin()
+        }
+    }
+
     suspend fun generateCsv(startDate: String?, endDate: String?): String {
         return repository.generateCsv(startDate, endDate)
     }

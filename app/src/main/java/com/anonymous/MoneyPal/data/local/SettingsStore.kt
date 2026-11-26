@@ -36,7 +36,9 @@ data class UserSettings(
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
     val lastDriveSyncMillis: Long = 0L,
-    val hasLaunched: Boolean = false
+    val hasLaunched: Boolean = false,
+    val pin: String = "",
+    val pinHint: String = ""
 )
 
 val CURRENCIES: List<CurrencyOption> = listOf(
@@ -76,6 +78,8 @@ class SettingsStore(context: Context) {
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
         val LAST_DRIVE_SYNC_MILLIS = longPreferencesKey("last_drive_sync_millis")
         val HAS_LAUNCHED = booleanPreferencesKey("has_launched")
+        val PIN = stringPreferencesKey("app_pin")
+        val PIN_HINT = stringPreferencesKey("app_pin_hint")
     }
 
     val settings: Flow<UserSettings> = dataStore.data.map { prefs ->
@@ -87,7 +91,9 @@ class SettingsStore(context: Context) {
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 20,
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0,
             lastDriveSyncMillis = prefs[Keys.LAST_DRIVE_SYNC_MILLIS] ?: 0L,
-            hasLaunched = prefs[Keys.HAS_LAUNCHED] ?: false
+            hasLaunched = prefs[Keys.HAS_LAUNCHED] ?: false,
+            pin = prefs[Keys.PIN] ?: "",
+            pinHint = prefs[Keys.PIN_HINT] ?: ""
         )
     }
 
@@ -119,5 +125,19 @@ class SettingsStore(context: Context) {
 
     suspend fun setHasLaunched(hasLaunched: Boolean) {
         dataStore.edit { it[Keys.HAS_LAUNCHED] = hasLaunched }
+    }
+
+    suspend fun setPin(pin: String, hint: String) {
+        dataStore.edit {
+            it[Keys.PIN] = pin
+            it[Keys.PIN_HINT] = hint.trim()
+        }
+    }
+
+    suspend fun clearPin() {
+        dataStore.edit {
+            it[Keys.PIN] = ""
+            it[Keys.PIN_HINT] = ""
+        }
     }
 }

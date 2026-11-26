@@ -1,5 +1,6 @@
 package com.anonymous.MoneyPal.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,13 +11,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,32 +30,27 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,17 +60,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.anonymous.MoneyPal.data.DefaultCategories
+import com.anonymous.MoneyPal.data.local.BudgetEntity
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
+import com.anonymous.MoneyPal.domain.MoneyPalAnalytics
 import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import com.anonymous.MoneyPal.ui.theme.parseHexColor
 import java.io.File
@@ -78,16 +84,33 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
+/**
+ * Full-screen Add / Edit Transaction modal matching old MoneyPal's AddTransactionModal.tsx:
+ * - Header: "Add Transaction" + circular grey × button
+ * - Title input
+ * - Amount box -> opens Calculator directly + live "Remaining Budget" below
+ * - Type segmented buttons (Expense solid blue / Income outlined)
+ * - Category picker button -> opens 2-column CategoryPicker modal
+ * - Description (Optional) multiline box
+ * - Subscription & Recurring card with Switch + interval & Forever/Times
+ * - Image (Optional) using new Material AddPhotoAlternate icon + Take Photo / Pick from Gallery chooser
+ * - Date full-width outlined box ("Thursday, November 26, 2026")
+ * - Sticky bottom Cancel | Save footer (plus Delete when editing)
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddTransactionSheet(
     initialTransaction: TransactionEntity?,
+    transactions: List<TransactionEntity>,
+    budgets: List<BudgetEntity>,
     customCategories: List<CategoryEntity>,
     settings: UserSettings,
     pendingImageUri: String?,
     onClearPendingImage: () -> Unit,
     t: (String) -> String,
+    onTakePhoto: () -> Unit,
     onPickImage: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (
@@ -105,10 +128,11 @@ fun AddTransactionSheet(
     ) -> Unit,
     onDelete: ((String) -> Unit)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val extendedColors = LocalMoneyPalColors.current
+    val mp = LocalMoneyPalColors.current
     val today = remember { LocalDate.now() }
-    val yesterday = remember { today.minusDays(1) }
+    val isEditMode = initialTransaction != null
+
+    fun tr(key: String, fallback: String): String = t(key).takeUnless { it == key } ?: fallback
 
     var type by remember(initialTransaction) {
         mutableStateOf(initialTransaction?.type ?: "expense")
@@ -128,11 +152,7 @@ fun AddTransactionSheet(
         mutableStateOf(initialTransaction?.description ?: "")
     }
     var selectedCategoryId by remember(initialTransaction) {
-        mutableStateOf(
-            initialTransaction?.category
-                ?: DefaultCategories.getCategoriesByType(initialTransaction?.type ?: "expense", customCategories)
-                    .firstOrNull()?.id.orEmpty()
-        )
+        mutableStateOf(initialTransaction?.category ?: "")
     }
     var selectedDate by remember(initialTransaction) {
         mutableStateOf(
@@ -154,10 +174,12 @@ fun AddTransactionSheet(
         mutableStateOf(initialTransaction?.recurrenceEndType ?: "forever")
     }
     var recurrenceCountText by remember(initialTransaction) {
-        mutableStateOf((initialTransaction?.recurrenceCount ?: 12).toString())
+        mutableStateOf((initialTransaction?.recurrenceCount ?: 1).toString())
     }
 
     var showCalculator by remember { mutableStateOf(false) }
+    var showCategoryPicker by remember { mutableStateOf(false) }
+    var showPhotoChooser by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -170,481 +192,629 @@ fun AddTransactionSheet(
     }
 
     val categoriesForType = remember(type, customCategories) {
-        DefaultCategories.getCategoriesByType(type, customCategories)
+        DefaultCategories.getCategoriesByType(type, customCategories).sortedWith(
+            compareBy<CategoryEntity> { it.name.equals("other", ignoreCase = true) }
+        )
     }
 
-    LaunchedEffect(type, categoriesForType) {
-        if (categoriesForType.none { it.id == selectedCategoryId }) {
-            selectedCategoryId = categoriesForType.firstOrNull()?.id.orEmpty()
+    val selectedCategory = remember(selectedCategoryId, type, customCategories) {
+        if (selectedCategoryId.isBlank()) null
+        else DefaultCategories.getCategoryById(selectedCategoryId, type, customCategories)
+    }
+
+    // Live Remaining Budget calculation matching AddTransactionModal.tsx
+    val remainingBudget: Double? = remember(type, amountText, selectedDate, transactions, budgets, initialTransaction) {
+        if (type != "expense") return@remember null
+        val inputAmt = amountText.replace(",", "").toDoubleOrNull() ?: return@remember null
+        if (inputAmt <= 0.0) return@remember null
+        val monthStr = "%04d-%02d".format(selectedDate.year, selectedDate.monthValue)
+        val monthBudget = budgets.firstOrNull { !it.isDefault && it.monthKey == monthStr && it.categoryId == "all" }?.amount
+            ?: budgets.firstOrNull { it.isDefault && it.categoryId == "all" }?.amount
+            ?: 0.0
+        if (monthBudget <= 0.0) return@remember null
+        val spentThisMonth = transactions
+            .filter { it.type == "expense" && it.date.startsWith(monthStr) }
+            .sumOf { it.amount }
+        var rem = monthBudget - spentThisMonth - inputAmt
+        if (initialTransaction != null && initialTransaction.type == "expense") {
+            rem += initialTransaction.amount
         }
+        rem
     }
 
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()) }
+    val fullDateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault()) }
+    val fieldBorderColor = mp.divider
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-    ) {
+    BackHandler(enabled = !showCategoryPicker && !showCalculator && !showDatePicker && !showPhotoChooser && !showDeleteConfirm) {
+        onDismiss()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .background(mp.card)
+                .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Header
+            // Top Header matching screenshot
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (initialTransaction != null) {
-                        t("add_transaction.edit_title")
+                    text = if (isEditMode) {
+                        tr("add_transaction.edit_title", "Edit Transaction")
                     } else {
-                        t("add_transaction.add_title")
+                        tr("add_transaction.add_title", "Add Transaction")
                     },
-                    style = MaterialTheme.typography.titleLarge,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
+                    color = mp.text
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = t("general.close"))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF6C757D))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = tr("general.close", "Close"),
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
+            HorizontalDivider(color = mp.divider.copy(alpha = 0.7f))
 
-            // Expense / Income segmented toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Scrollable form body
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                val isExpense = type == "expense"
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { type = "expense" },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isExpense) extendedColors.expense.copy(alpha = 0.16f)
-                    else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        width = if (isExpense) 1.5.dp else 1.dp,
-                        color = if (isExpense) extendedColors.expense
-                        else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = t("add_transaction.expense"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isExpense) extendedColors.expense
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                val isIncome = type == "income"
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { type = "income" },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isIncome) extendedColors.income.copy(alpha = 0.16f)
-                    else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        width = if (isIncome) 1.5.dp else 1.dp,
-                        color = if (isIncome) extendedColors.income
-                        else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = t("add_transaction.income"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isIncome) extendedColors.income
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            // Amount card (direct input + CalculatorDialog button)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // 1. Title
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = tr("add_transaction.title_label", "Title"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
                     OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { input ->
-                            val filtered = input.filter { it.isDigit() || it == '.' }
-                            if (filtered.count { it == '.' } <= 1) {
-                                amountText = filtered
-                                validationError = null
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        label = { Text(t("add_transaction.amount_label")) },
-                        placeholder = { Text(t("add_transaction.amount_placeholder")) },
-                        prefix = {
+                        value = title,
+                        onValueChange = { if (it.length <= 50) title = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = {
                             Text(
-                                text = "${settings.currencySymbol} ",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                tr("add_transaction.title_placeholder", "Enter title..."),
+                                color = mp.textSecondary
                             )
                         },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = mp.primary,
+                            unfocusedBorderColor = fieldBorderColor,
+                            focusedTextColor = mp.text,
+                            unfocusedTextColor = mp.text
+                        )
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                }
+
+                // 2. Amount (tappable box -> opens Calculator directly) + live Remaining Budget
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = tr("add_transaction.amount_label", "Amount"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
                     Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = mp.card,
+                        border = BorderStroke(1.dp, fieldBorderColor),
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { showCalculator = true },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Calculate,
-                                contentDescription = "Calculator",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (validationError != null) {
-                Text(
-                    text = validationError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-
-            // Category picker
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = t("add_transaction.category_label"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categoriesForType.forEach { cat ->
-                        val selected = cat.id == selectedCategoryId
-                        val catColor = parseHexColor(cat.color)
-                        val label = DefaultCategories.translateCategory(
-                            cat.id,
-                            settings.languageCode,
-                            customCategories,
-                        ).ifBlank { cat.name }
-
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                selectedCategoryId = cat.id
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                showCalculator = true
                                 validationError = null
-                            },
-                            label = {
-                                Text(
-                                    text = "${cat.icon} $label",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = catColor.copy(alpha = 0.22f),
-                                selectedLabelColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant,
-                                selectedBorderColor = catColor,
-                                selectedBorderWidth = 1.5.dp,
-                            ),
-                        )
-                    }
-                }
-            }
-
-            // Title & Description
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(t("add_transaction.title_label")) },
-                placeholder = { Text(t("add_transaction.title_placeholder")) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-            )
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(t("add_transaction.description_label")) },
-                placeholder = { Text(t("add_transaction.description_placeholder")) },
-                maxLines = 3,
-                shape = RoundedCornerShape(14.dp),
-            )
-
-            // Date selector
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = t("add_transaction.date_label"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = selectedDate == today,
-                        onClick = { selectedDate = today },
-                        label = { Text("Today") },
-                    )
-                    FilterChip(
-                        selected = selectedDate == yesterday,
-                        onClick = { selectedDate = yesterday },
-                        label = { Text("Yesterday") },
-                    )
-                    OutlinedButton(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
+                            }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarToday,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        val parsed = amountText.replace(",", "").toDoubleOrNull()
                         Text(
-                            text = selectedDate.format(dateFormatter),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = if (parsed != null && parsed > 0.0) {
+                                MoneyPalAnalytics.formatCurrency(parsed, settings.currencySymbol)
+                            } else {
+                                tr("add_transaction.amount_placeholder", "Tap to enter amount")
+                            },
+                            fontSize = 16.sp,
+                            fontWeight = if (parsed != null && parsed > 0.0) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (parsed != null && parsed > 0.0) mp.text else mp.textSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 15.dp)
+                        )
+                    }
+                    if (remainingBudget != null) {
+                        val isOver = remainingBudget < 0.0
+                        val remStr = (if (isOver) "-" else "") +
+                            MoneyPalAnalytics.formatCurrency(abs(remainingBudget), settings.currencySymbol)
+                        Text(
+                            text = "${tr("add_transaction.remaining_budget", "Remaining Budget")}: $remStr",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isOver) mp.expense else mp.income
                         )
                     }
                 }
-            }
 
-            // Receipt image attachment
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = t("add_transaction.image_label"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (imageUri != null) {
-                    val model: Any = if (imageUri!!.startsWith("/")) File(imageUri!!) else imageUri!!
+                // 3. Type (Expense / Income solid-blue toggle matching screenshot)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = tr("add_transaction.type_label", "Type"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        AsyncImage(
-                            model = model,
-                            contentDescription = "Receipt",
+                        val isExpense = type == "expense"
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isExpense) mp.primary else mp.card,
+                            border = BorderStroke(1.dp, if (isExpense) mp.primary else fieldBorderColor),
                             modifier = Modifier
-                                .size(76.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = onPickImage,
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Text(t("add_transaction.add_photo"))
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (type != "expense") {
+                                        type = "expense"
+                                        selectedCategoryId = ""
+                                    }
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = tr("add_transaction.expense", "Expense"),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isExpense) Color.White else mp.textSecondary
+                                )
                             }
-                            TextButton(
-                                onClick = { imageUri = null },
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                ),
-                            ) {
-                                Text(t("add_transaction.remove_image"))
+                        }
+
+                        val isIncome = type == "income"
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isIncome) mp.primary else mp.card,
+                            border = BorderStroke(1.dp, if (isIncome) mp.primary else fieldBorderColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (type != "income") {
+                                        type = "income"
+                                        selectedCategoryId = ""
+                                    }
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = tr("add_transaction.income", "Income"),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isIncome) Color.White else mp.textSecondary
+                                )
                             }
                         }
                     }
-                } else {
-                    OutlinedButton(
-                        onClick = onPickImage,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                }
+
+                // 4. Category (picker box -> opens CategoryPickerDialog)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = tr("add_transaction.category_label", "Category"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = mp.card,
+                        border = BorderStroke(1.dp, fieldBorderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                showCategoryPicker = true
+                                validationError = null
+                            }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(t("add_transaction.add_photo"))
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selectedCategory != null) {
+                                val catName = DefaultCategories.translateCategory(
+                                    selectedCategory.id,
+                                    settings.languageCode,
+                                    customCategories
+                                ).ifBlank { selectedCategory.name }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(parseHexColor(selectedCategory.color)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(selectedCategory.icon, fontSize = 15.sp)
+                                    }
+                                    Text(
+                                        text = catName,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = mp.text
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = tr("add_transaction.select_category", "Select a category"),
+                                    fontSize = 15.sp,
+                                    color = mp.textSecondary
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Recurring transaction section
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Repeat,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
+                // 5. Description (Optional)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = tr("add_transaction.description_label", "Description (Optional)"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(96.dp),
+                        placeholder = {
+                            Text(
+                                tr("add_transaction.description_placeholder", "Add a description..."),
+                                color = mp.textSecondary
+                            )
+                        },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = mp.primary,
+                            unfocusedBorderColor = fieldBorderColor,
+                            focusedTextColor = mp.text,
+                            unfocusedTextColor = mp.text
                         )
+                    )
+                }
+
+                // 6. Subscription & Recurring
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = tr("add_transaction.subscription_recurring", "Subscription & Recurring"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = mp.card,
+                        border = BorderStroke(1.dp, fieldBorderColor),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = tr("add_transaction.recurring_label", "Recurring Transaction"),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = mp.text
+                                )
+                                Switch(
+                                    checked = isRecurring,
+                                    onCheckedChange = { isRecurring = it },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = mp.primary,
+                                        checkedTrackColor = mp.bar
+                                    )
+                                )
+                            }
+
+                            if (isRecurring) {
+                                Text(
+                                    text = tr("add_transaction.interval_label", "Repeat every"),
+                                    fontSize = 13.sp,
+                                    color = mp.textSecondary
+                                )
+                                val intervals = listOf(
+                                    "daily" to tr("add_transaction.daily", "Daily"),
+                                    "weekly" to tr("add_transaction.weekly", "Weekly"),
+                                    "monthly" to tr("add_transaction.monthly", "Monthly"),
+                                    "yearly" to tr("add_transaction.yearly", "Yearly"),
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    intervals.forEach { (key, label) ->
+                                        val active = recurrenceInterval == key
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (active) mp.primary else mp.bar,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { recurrenceInterval = key }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (active) Color.White else mp.text,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = tr("add_transaction.occurrences_label", "End"),
+                                    fontSize = 13.sp,
+                                    color = mp.textSecondary
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(
+                                        "forever" to tr("add_transaction.forever", "Forever"),
+                                        "count" to tr("add_transaction.times", "Times")
+                                    ).forEach { (key, label) ->
+                                        val active = recurrenceEndType == key
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (active) mp.primary else mp.bar,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { recurrenceEndType = key }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (active) Color.White else mp.text,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                    }
+                                    if (recurrenceEndType == "count") {
+                                        OutlinedTextField(
+                                            value = recurrenceCountText,
+                                            onValueChange = { v ->
+                                                recurrenceCountText = v.filter { it.isDigit() }.take(3)
+                                            },
+                                            modifier = Modifier.width(86.dp),
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                            }
+                        }
+                    }
+                }
+
+                // 7. Image (Optional) — keep new Material AddPhotoAlternate icon + Camera/Gallery chooser!
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = tr("add_transaction.image_label", "Image (Optional)"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
+                    if (imageUri != null) {
+                        val model: Any = if (imageUri!!.startsWith("/")) File(imageUri!!) else imageUri!!
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AsyncImage(
+                                model = model,
+                                contentDescription = "Receipt",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(mp.bar),
+                                contentScale = ContentScale.Crop
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = { showPhotoChooser = true },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(tr("add_transaction.add_photo", "Add Photo"))
+                                }
+                                TextButton(
+                                    onClick = { imageUri = null },
+                                    colors = ButtonDefaults.textButtonColors(contentColor = mp.expense)
+                                ) {
+                                    Text(tr("add_transaction.remove_image", "Remove Image"), fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = mp.card,
+                            border = BorderStroke(1.dp, fieldBorderColor),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showPhotoChooser = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                                    contentDescription = null,
+                                    tint = mp.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = tr("add_transaction.add_photo", "Add Photo"),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = mp.text
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 8. Date (full-width outlined box showing "Thursday, November 26, 2026")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = tr("add_transaction.date_label", "Date"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = mp.card,
+                        border = BorderStroke(1.dp, fieldBorderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showDatePicker = true }
+                    ) {
                         Text(
-                            text = t("add_transaction.recurring_label"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            text = selectedDate.format(fullDateFormatter),
+                            fontSize = 15.sp,
+                            color = mp.text,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
                         )
                     }
-                    Switch(
-                        checked = isRecurring,
-                        onCheckedChange = { isRecurring = it },
+                }
+
+                if (validationError != null) {
+                    Text(
+                        text = validationError.orEmpty(),
+                        fontSize = 13.sp,
+                        color = mp.expense,
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
-                if (isRecurring) {
-                    Text(
-                        text = t("add_transaction.interval_label"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val intervals = listOf(
-                        "daily" to t("add_transaction.daily"),
-                        "weekly" to t("add_transaction.weekly"),
-                        "monthly" to t("add_transaction.monthly"),
-                        "yearly" to t("add_transaction.yearly"),
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        intervals.forEach { (key, label) ->
-                            FilterChip(
-                                selected = recurrenceInterval == key,
-                                onClick = { recurrenceInterval = key },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = t("add_transaction.occurrences_label"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilterChip(
-                            selected = recurrenceEndType == "forever",
-                            onClick = { recurrenceEndType = "forever" },
-                            label = { Text(t("add_transaction.forever")) },
-                        )
-                        FilterChip(
-                            selected = recurrenceEndType == "count",
-                            onClick = { recurrenceEndType = "count" },
-                            label = { Text(t("add_transaction.times")) },
-                        )
-                        if (recurrenceEndType == "count") {
-                            OutlinedTextField(
-                                value = recurrenceCountText,
-                                onValueChange = { v ->
-                                    recurrenceCountText = v.filter { it.isDigit() }.take(3)
-                                },
-                                modifier = Modifier.width(100.dp),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(12.dp),
-                            )
-                        }
-                    }
-                }
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Save & Delete buttons
+            // Sticky Bottom Bar: Cancel | Save (plus Delete if editing)
+            HorizontalDivider(color = mp.divider.copy(alpha = 0.7f))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(mp.card)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (initialTransaction != null && onDelete != null) {
+                if (isEditMode && onDelete != null) {
                     OutlinedButton(
                         onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        modifier = Modifier.height(48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = mp.expense),
+                        border = BorderStroke(1.dp, mp.expense.copy(alpha = 0.6f))
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
-                            contentDescription = t("categories.delete"),
-                            modifier = Modifier.size(18.dp),
+                            contentDescription = tr("categories.delete", "Delete"),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, fieldBorderColor)
+                ) {
+                    Text(
+                        text = tr("add_transaction.cancel", "Cancel"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.textSecondary
+                    )
                 }
 
                 Button(
                     onClick = {
                         val parsedAmount = amountText.replace(",", "").toDoubleOrNull()
                         if (parsedAmount == null || parsedAmount <= 0.0) {
-                            validationError = t("add_transaction.error_amount")
+                            validationError = tr("add_transaction.error_amount", "Please enter a valid amount")
                             return@Button
                         }
                         if (selectedCategoryId.isBlank()) {
-                            validationError = t("add_transaction.error_category")
+                            validationError = tr("add_transaction.error_category", "Please select a category")
                             return@Button
                         }
                         val fallbackTitle = DefaultCategories.translateCategory(
                             selectedCategoryId,
                             settings.languageCode,
-                            customCategories,
+                            customCategories
                         )
                         onSave(
                             title.ifBlank { fallbackTitle },
@@ -661,23 +831,39 @@ fun AddTransactionSheet(
                                 recurrenceCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1
                             } else {
                                 null
-                            },
+                            }
                         )
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
+                        .height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = mp.primary)
                 ) {
                     Text(
-                        text = t("add_transaction.save"),
-                        style = MaterialTheme.typography.titleSmall,
+                        text = tr("add_transaction.save", "Save"),
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        if (showCategoryPicker) {
+            CategoryPickerOverlay(
+                categories = categoriesForType,
+                selectedCategoryId = selectedCategoryId,
+                languageCode = settings.languageCode,
+                customCategories = customCategories,
+                title = tr("add_transaction.select_category", "Select a category"),
+                onDismiss = { showCategoryPicker = false },
+                onSelect = { cat ->
+                    selectedCategoryId = cat.id
+                    validationError = null
+                    showCategoryPicker = false
+                }
+            )
         }
     }
 
@@ -685,13 +871,58 @@ fun AddTransactionSheet(
         CalculatorDialog(
             initialValue = amountText,
             currencySymbol = settings.currencySymbol,
-            title = t("add_transaction.amount_label"),
+            title = tr("add_transaction.amount_label", "Amount"),
             onDismiss = { showCalculator = false },
             onConfirm = { result ->
                 amountText = result
                 validationError = null
                 showCalculator = false
+            }
+        )
+    }
+
+    if (showPhotoChooser) {
+        AlertDialog(
+            onDismissRequest = { showPhotoChooser = false },
+            title = {
+                Text(
+                    text = tr("add_transaction.upload_photo", "Upload Photo"),
+                    fontWeight = FontWeight.Bold,
+                    color = mp.primary
+                )
             },
+            text = {
+                Text(
+                    text = tr("add_transaction.choose_option", "Choose an option"),
+                    color = mp.textSecondary
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            showPhotoChooser = false
+                            onTakePhoto()
+                        }
+                    ) {
+                        Text(tr("add_transaction.take_photo", "Take Photo"), fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = {
+                            showPhotoChooser = false
+                            onPickImage()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = mp.primary)
+                    ) {
+                        Text(tr("add_transaction.pick_from_gallery", "Pick from Gallery"), color = Color.White)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPhotoChooser = false }) {
+                    Text(tr("add_transaction.cancel", "Cancel"))
+                }
+            }
         )
     }
 
@@ -711,16 +942,16 @@ fun AddTransactionSheet(
                                 .toLocalDate()
                         }
                         showDatePicker = false
-                    },
+                    }
                 ) {
-                    Text(t("Save"))
+                    Text(tr("add_transaction.save", "Save"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text(t("Cancel"))
+                    Text(tr("add_transaction.cancel", "Cancel"))
                 }
-            },
+            }
         ) {
             DatePicker(state = datePickerState)
         }
@@ -729,26 +960,164 @@ fun AddTransactionSheet(
     if (showDeleteConfirm && initialTransaction != null && onDelete != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text(t("categories.delete")) },
-            text = { Text(t("categories.delete_message")) },
+            title = { Text(tr("categories.delete", "Delete")) },
+            text = { Text(tr("categories.delete_message", "Delete this transaction?")) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showDeleteConfirm = false
                         onDelete(initialTransaction.id)
                     },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(t("categories.delete"))
+                    Text(tr("categories.delete", "Delete"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(t("Cancel"))
+                    Text(tr("add_transaction.cancel", "Cancel"))
                 }
-            },
+            }
         )
     }
 }
+
+/**
+ * 2-column Category Picker full-screen overlay matching old MoneyPal's CategoryPicker.tsx.
+ */
+@Composable
+private fun CategoryPickerOverlay(
+    categories: List<CategoryEntity>,
+    selectedCategoryId: String,
+    languageCode: String,
+    customCategories: List<CategoryEntity>,
+    title: String,
+    onDismiss: () -> Unit,
+    onSelect: (CategoryEntity) -> Unit
+) {
+    val mp = LocalMoneyPalColors.current
+    BackHandler(enabled = true) { onDismiss() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(mp.backgroundBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = mp.text
+                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF6C757D))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(categories, key = { it.id }) { cat ->
+                    val isSelected = cat.id == selectedCategoryId
+                    val catColor = parseHexColor(cat.color)
+                    val label = DefaultCategories.translateCategory(
+                        cat.id,
+                        languageCode,
+                        customCategories
+                    ).ifBlank { cat.name }
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isSelected) mp.bar else mp.card,
+                        border = BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) mp.primary else mp.divider.copy(alpha = 0.6f)
+                        ),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onSelect(cat) }
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isSelected) {
+                                        Brush.linearGradient(listOf(mp.bar, mp.card))
+                                    } else {
+                                        Brush.linearGradient(listOf(mp.card, mp.card))
+                                    }
+                                )
+                                .padding(vertical = 18.dp, horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(CircleShape)
+                                        .background(catColor),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(cat.icon, fontSize = 24.sp)
+                                }
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(mp.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = label,
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isSelected) mp.primary else mp.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
