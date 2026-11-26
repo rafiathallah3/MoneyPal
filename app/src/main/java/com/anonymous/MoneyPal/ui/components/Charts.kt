@@ -3,9 +3,12 @@ package com.anonymous.MoneyPal.ui.components
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +47,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +58,7 @@ import com.anonymous.MoneyPal.ui.theme.parseHexColor
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 data class DonutSliceUi(
     val id: String,
@@ -301,6 +309,8 @@ fun SpendingOverTimeLineChart(
     predictionColor: Color = Color(0xFFFF9800),
     actualLabel: String = "Actual",
     predictionLabel: String = "Prediction",
+    tooltipTitles: List<String> = labels,
+    formatValue: (Double) -> String = { formatCompactAxisValue(it) },
     modifier: Modifier = Modifier
 ) {
     val mp = LocalMoneyPalColors.current
@@ -315,11 +325,24 @@ fun SpendingOverTimeLineChart(
         label = "lineChartProgress"
     )
 
+    var selectedIndex by remember(actualData, predictionData, labels) { mutableStateOf<Int?>(null) }
+
     val maxValue = remember(actualData, predictionData) {
         val m1 = actualData.maxOrNull() ?: 0.0
         val m2 = predictionData?.maxOrNull() ?: 0.0
         val raw = max(m1, m2)
         if (raw <= 0.0) 10.0 else raw * 1.15
+    }
+
+    val endIdx = actualLastIndex.coerceIn(0, actualData.lastIndex.coerceAtLeast(0))
+    val hasPrediction = predictionData != null && predictionData.size == actualData.size && endIdx in 0 until (actualData.size - 1)
+
+    fun resolveIndex(xPx: Float, widthPx: Float): Int {
+        val count = actualData.size.coerceAtLeast(2)
+        val maxSelectable = if (hasPrediction) actualData.lastIndex else endIdx
+        val stepX = widthPx / (count - 1).coerceAtLeast(1).toFloat()
+        if (stepX <= 0f) return 0
+        return (xPx / stepX).roundToInt().coerceIn(0, maxSelectable.coerceAtLeast(0))
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -335,7 +358,7 @@ fun SpendingOverTimeLineChart(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (actualData.isEmpty()) {
             Box(
@@ -348,6 +371,88 @@ fun SpendingOverTimeLineChart(
             }
             return@Column
         }
+
+        // Fixed-height interactive inspection bar (zero layout jump when tapping/dragging dots)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val selIdx = selectedIndex
+            if (selIdx != null && selIdx in actualData.indices) {
+                val isPred = hasPrediction && selIdx > endIdx
+                val activeColor = if (isPred) predictionColor else lineColor
+                val activeValue = if (isPred) predictionData!![selIdx] else actualData[selIdx]
+                val title = tooltipTitles.getOrElse(selIdx) { labels.getOrElse(selIdx) { "" } }
+                val tag = if (isPred) predictionLabel else actualLabel
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = activeColor.copy(alpha = if (mp.isDark) 0.2f else 0.12f),
+                    border = BorderStroke(1.dp, activeColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { selectedIndex = null }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(activeColor)
+                            )
+                            Text(
+                                text = if (isPred) "$title · $tag" else title,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = mp.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = (if (isPred) "~" else "") + formatValue(activeValue),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = activeColor,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Dismiss",
+                                tint = mp.textSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Tap or hold & drag on chart to inspect values",
+                    fontSize = 11.sp,
+                    color = labelColor
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         val yTicks = remember(maxValue) {
             listOf(maxValue, maxValue * 2.0 / 3.0, maxValue / 3.0, 0.0)
@@ -383,6 +488,28 @@ fun SpendingOverTimeLineChart(
                 modifier = Modifier
                     .weight(1f)
                     .height(166.dp)
+                    .pointerInput(actualData, predictionData, endIdx) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                val idx = resolveIndex(offset.x, size.width.toFloat())
+                                selectedIndex = if (selectedIndex == idx) null else idx
+                            },
+                            onLongPress = { offset ->
+                                selectedIndex = resolveIndex(offset.x, size.width.toFloat())
+                            }
+                        )
+                    }
+                    .pointerInput(actualData, predictionData, endIdx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                selectedIndex = resolveIndex(offset.x, size.width.toFloat())
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                selectedIndex = resolveIndex(change.position.x, size.width.toFloat())
+                            }
+                        )
+                    }
             ) {
                 val w = size.width
                 val h = size.height
@@ -405,10 +532,10 @@ fun SpendingOverTimeLineChart(
                     return h - (h * ratio * progress)
                 }
 
-                // Draw prediction dashed line first (from actualLastIndex to end)
-                if (predictionData != null && predictionData.size == actualData.size && actualLastIndex in 0 until count - 1) {
+                // Draw prediction dashed line + interactive dots (from actualLastIndex to end)
+                if (hasPrediction && predictionData != null) {
                     val predPath = Path()
-                    val startIdx = actualLastIndex.coerceAtLeast(0)
+                    val startIdx = endIdx.coerceAtLeast(0)
                     predPath.moveTo(startIdx * stepX, yFor(predictionData[startIdx]))
                     for (i in (startIdx + 1) until count) {
                         predPath.lineTo(i * stepX, yFor(predictionData[i]))
@@ -423,14 +550,17 @@ fun SpendingOverTimeLineChart(
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
                         )
                     )
-                    // Subtle end dot on prediction
-                    val lastX = (count - 1) * stepX
-                    val lastY = yFor(predictionData.last())
-                    drawCircle(color = predictionColor, radius = 4.dp.toPx(), center = Offset(lastX, lastY))
+                    // Subtle interactive dots on every predicted day
+                    for (i in (startIdx + 1) until count) {
+                        drawCircle(
+                            color = predictionColor,
+                            radius = if (i == count - 1) 4.dp.toPx() else 2.6.dp.toPx(),
+                            center = Offset(i * stepX, yFor(predictionData[i]))
+                        )
+                    }
                 }
 
                 // Draw actual line + soft gradient fill up to actualLastIndex
-                val endIdx = actualLastIndex.coerceIn(0, actualData.lastIndex)
                 if (endIdx >= 0) {
                     val linePath = Path()
                     val fillPath = Path()
@@ -475,6 +605,39 @@ fun SpendingOverTimeLineChart(
                                 center = Offset(i * stepX, yFor(actualData[i]))
                             )
                         }
+                    }
+                }
+
+                // Active selection crosshair + highlighted dot ring
+                selectedIndex?.let { selIdx ->
+                    if (selIdx in actualData.indices) {
+                        val isPred = hasPrediction && selIdx > endIdx
+                        val activeVal = if (isPred) predictionData!![selIdx] else actualData[selIdx]
+                        val activeColor = if (isPred) predictionColor else lineColor
+                        val cx = selIdx * stepX
+                        val cy = yFor(activeVal)
+                        drawLine(
+                            color = activeColor.copy(alpha = 0.45f),
+                            start = Offset(cx, 0f),
+                            end = Offset(cx, h),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                        )
+                        drawCircle(
+                            color = activeColor.copy(alpha = 0.24f),
+                            radius = 9.dp.toPx(),
+                            center = Offset(cx, cy)
+                        )
+                        drawCircle(
+                            color = mp.card,
+                            radius = 5.5.dp.toPx(),
+                            center = Offset(cx, cy)
+                        )
+                        drawCircle(
+                            color = activeColor,
+                            radius = 3.8.dp.toPx(),
+                            center = Offset(cx, cy)
+                        )
                     }
                 }
             }

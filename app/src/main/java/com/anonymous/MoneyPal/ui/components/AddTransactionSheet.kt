@@ -223,7 +223,9 @@ fun AddTransactionSheet(
     }
 
     val fullDateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault()) }
-    val fieldBorderColor = mp.divider
+    val bodyBg = if (mp.isDark) mp.bar.copy(alpha = 0.35f) else Color(0xFFF2F4F7)
+    val fieldBorderColor = if (mp.isDark) mp.divider else Color(0xFFD0D7DE)
+    val placeholderColor = if (mp.isDark) mp.textSecondary else Color(0xFF5A6577)
 
     BackHandler(enabled = !showCategoryPicker && !showCalculator && !showDatePicker && !showPhotoChooser && !showDeleteConfirm) {
         onDismiss()
@@ -278,6 +280,8 @@ fun AddTransactionSheet(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxWidth()
+                    .background(bodyBg)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -297,7 +301,7 @@ fun AddTransactionSheet(
                         placeholder = {
                             Text(
                                 tr("add_transaction.title_placeholder", "Enter title..."),
-                                color = mp.textSecondary
+                                color = placeholderColor
                             )
                         },
                         singleLine = true,
@@ -306,7 +310,9 @@ fun AddTransactionSheet(
                             focusedBorderColor = mp.primary,
                             unfocusedBorderColor = fieldBorderColor,
                             focusedTextColor = mp.text,
-                            unfocusedTextColor = mp.text
+                            unfocusedTextColor = mp.text,
+                            focusedContainerColor = mp.card,
+                            unfocusedContainerColor = mp.card
                         )
                     )
                 }
@@ -502,7 +508,7 @@ fun AddTransactionSheet(
                         placeholder = {
                             Text(
                                 tr("add_transaction.description_placeholder", "Add a description..."),
-                                color = mp.textSecondary
+                                color = placeholderColor
                             )
                         },
                         maxLines = 4,
@@ -511,7 +517,9 @@ fun AddTransactionSheet(
                             focusedBorderColor = mp.primary,
                             unfocusedBorderColor = fieldBorderColor,
                             focusedTextColor = mp.text,
-                            unfocusedTextColor = mp.text
+                            unfocusedTextColor = mp.text,
+                            focusedContainerColor = mp.card,
+                            unfocusedContainerColor = mp.card
                         )
                     )
                 }
@@ -630,7 +638,15 @@ fun AddTransactionSheet(
                                             modifier = Modifier.width(86.dp),
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            shape = RoundedCornerShape(8.dp)
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = mp.primary,
+                                                unfocusedBorderColor = fieldBorderColor,
+                                                focusedTextColor = mp.text,
+                                                unfocusedTextColor = mp.text,
+                                                focusedContainerColor = mp.card,
+                                                unfocusedContainerColor = mp.card
+                                            )
                                         )
                                     }
                                 }

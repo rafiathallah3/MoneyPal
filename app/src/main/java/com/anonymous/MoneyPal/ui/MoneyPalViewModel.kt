@@ -20,6 +20,7 @@ import java.time.Instant
 import java.util.UUID
 
 data class MoneyPalUiState(
+    val isSettingsLoaded: Boolean = false,
     val transactions: List<TransactionEntity> = emptyList(),
     val customCategories: List<CategoryEntity> = emptyList(),
     val budgets: List<BudgetEntity> = emptyList(),
@@ -62,6 +63,7 @@ class MoneyPalViewModel(application: Application) : AndroidViewModel(application
         localSyncState,
     ) { transactions, categories, budgets, settings, sync ->
         MoneyPalUiState(
+            isSettingsLoaded = true,
             transactions = transactions,
             customCategories = categories,
             budgets = budgets,

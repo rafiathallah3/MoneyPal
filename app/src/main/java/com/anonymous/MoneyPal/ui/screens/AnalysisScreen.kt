@@ -63,6 +63,7 @@ import java.util.Locale
 private data class LineSeriesModel(
     val title: String,
     val labels: List<String>,
+    val tooltipTitles: List<String>,
     val actualData: List<Double>,
     val predictionData: List<Double>?,
     val actualLastIndex: Int,
@@ -142,6 +143,8 @@ fun AnalysisScreen(
                 }
 
                 val labels = (1..daysInMonth).map { it.toString() }
+                val dayTitleFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+                val tooltipTitles = (1..daysInMonth).map { day -> ym.atDay(day).format(dayTitleFmt) }
                 val actualList = dailyTotals.toList()
 
                 var predictionList: List<Double>? = null
@@ -162,6 +165,7 @@ fun AnalysisScreen(
                 LineSeriesModel(
                     title = "$noun over Time (in Days)",
                     labels = labels,
+                    tooltipTitles = tooltipTitles,
                     actualData = actualList,
                     predictionData = predictionList,
                     actualLastIndex = actualEndIdx,
@@ -174,6 +178,7 @@ fun AnalysisScreen(
                 LineSeriesModel(
                     title = "$noun over Time (Months)",
                     labels = points.map { it.label },
+                    tooltipTitles = points.map { "${it.label} ${selectedDate.year}" },
                     actualData = points.map { if (isExpense) it.expense else it.income },
                     predictionData = null,
                     actualLastIndex = points.lastIndex.coerceAtLeast(0),
@@ -186,6 +191,7 @@ fun AnalysisScreen(
                 LineSeriesModel(
                     title = "$noun over Time (12 Months)",
                     labels = points.map { it.label },
+                    tooltipTitles = points.map { it.label },
                     actualData = points.map { if (isExpense) it.expense else it.income },
                     predictionData = null,
                     actualLastIndex = points.lastIndex.coerceAtLeast(0),
@@ -419,7 +425,9 @@ fun AnalysisScreen(
                             actualLastIndex = lineSeries.actualLastIndex,
                             lineColor = if (transactionType == "expense") mp.expense else mp.income,
                             actualLabel = if (transactionType == "expense") "Daily Spending" else "Daily Income",
-                            predictionLabel = "Prediction"
+                            predictionLabel = "Prediction",
+                            tooltipTitles = lineSeries.tooltipTitles,
+                            formatValue = { v -> MoneyPalAnalytics.formatCurrency(v, settings.currencySymbol) }
                         )
                     }
                 }

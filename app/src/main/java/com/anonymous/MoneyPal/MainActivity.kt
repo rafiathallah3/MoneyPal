@@ -16,11 +16,15 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -407,14 +411,13 @@ private fun MoneyPalRootHost(
 
     var activeDrawerScreen by remember { mutableStateOf<DrawerDestination?>(null) }
     var showWelcomeRestore by remember { mutableStateOf(false) }
-    var showAddTxSheet by remember { mutableStateOf(false) }
+    var isAddTxOpen by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
-    val showLockOverlay = isLocked && state.settings.hasLaunched && state.settings.pin.length == 4
-    val isAddTxOpen = showAddTxSheet || editingTransaction != null
-    val isOnSideOrWelcome = !state.settings.hasLaunched || activeDrawerScreen != null || isAddTxOpen
+    val showLockOverlay = isLocked && state.isSettingsLoaded && state.settings.hasLaunched && state.settings.pin.length == 4
+    val isOnSideOrWelcome = !state.isSettingsLoaded || !state.settings.hasLaunched || activeDrawerScreen != null || isAddTxOpen
 
     // Dynamically adjust status bar & Android navigation bar icon contrast so they are NEVER invisible!
     SideEffect {
@@ -450,7 +453,13 @@ private fun MoneyPalRootHost(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (!state.settings.hasLaunched) {
+        if (!state.isSettingsLoaded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(mp.backgroundBrush)
+            )
+        } else if (!state.settings.hasLaunched) {
             AnimatedContent(
                 targetState = showWelcomeRestore,
                 transitionSpec = {
@@ -531,7 +540,10 @@ private fun MoneyPalRootHost(
                                 settings = state.settings,
                                 t = t,
                                 onBack = { activeDrawerScreen = null },
-                                onEditTransaction = { tx -> editingTransaction = tx }
+                                onEditTransaction = { tx ->
+                                    editingTransaction = tx
+                                    isAddTxOpen = true
+                                }
                             )
                             DrawerDestination.EXPORT_RECORD -> ExportRecordScreen(
                                 transactions = state.transactions,
@@ -630,7 +642,10 @@ private fun MoneyPalRootHost(
                                             t = t,
                                             onOpenDrawer = openDrawer,
                                             onOpenAllTransactions = { activeDrawerScreen = DrawerDestination.ALL_TRANSACTIONS },
-                                            onEditTransaction = { tx -> editingTransaction = tx },
+                                            onEditTransaction = { tx ->
+                                                editingTransaction = tx
+                                                isAddTxOpen = true
+                                            },
                                             onDeleteTransaction = viewModel::deleteTransaction
                                         )
                                         1 -> AnalysisScreen(
@@ -639,7 +654,10 @@ private fun MoneyPalRootHost(
                                             settings = state.settings,
                                             t = t,
                                             onOpenDrawer = openDrawer,
-                                            onEditTransaction = { tx -> editingTransaction = tx },
+                                            onEditTransaction = { tx ->
+                                                editingTransaction = tx
+                                                isAddTxOpen = true
+                                            },
                                             onDeleteTransaction = viewModel::deleteTransaction
                                         )
                                         2 -> BudgetScreen(
@@ -677,7 +695,7 @@ private fun MoneyPalRootHost(
                                         onClick = {
                                             if (pagerState.currentPage == 0) {
                                                 editingTransaction = null
-                                                showAddTxSheet = true
+                                                isAddTxOpen = true
                                             } else {
                                                 showAddCategoryDialog = true
                                             }
@@ -715,7 +733,17 @@ private fun MoneyPalRootHost(
                 .padding(bottom = 76.dp)
         )
 
-        if (isAddTxOpen) {
+        AnimatedVisibility(
+            visible = isAddTxOpen,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                initialOffsetY = { it }
+            ) + fadeIn(animationSpec = tween(durationMillis = 220)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                targetOffsetY = { it }
+            ) + fadeOut(animationSpec = tween(durationMillis = 180))
+        ) {
             AddTransactionSheet(
                 initialTransaction = editingTransaction,
                 transactions = state.transactions,
@@ -728,8 +756,7 @@ private fun MoneyPalRootHost(
                 onTakePhoto = onTakePhoto,
                 onPickImage = onPickReceipt,
                 onDismiss = {
-                    showAddTxSheet = false
-                    editingTransaction = null
+                    isAddTxOpen = false
                     onClearPendingImage()
                 },
                 onSave = { title, amount, type, date, description, categoryId, imageUri, isRecurring, recurrenceInterval, recurrenceEndType, recurrenceCount ->
@@ -747,14 +774,12 @@ private fun MoneyPalRootHost(
                         recurrenceEndType = recurrenceEndType,
                         recurrenceCount = recurrenceCount
                     )
-                    showAddTxSheet = false
-                    editingTransaction = null
+                    isAddTxOpen = false
                     onClearPendingImage()
                 },
                 onDelete = { id ->
                     viewModel.deleteTransaction(id)
-                    showAddTxSheet = false
-                    editingTransaction = null
+                    isAddTxOpen = false
                     onClearPendingImage()
                 }
             )
