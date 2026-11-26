@@ -34,8 +34,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +59,8 @@ data class DonutSliceUi(
     val colorHex: String,
     val amountText: String,
     val percentage: Float,
+    val averageText: String = "",
+    val count: Int = 0
 )
 
 @Composable
@@ -98,7 +104,6 @@ fun CategoryDonutChart(
                 )
                 val topLeft = Offset(inset, inset)
 
-                // Background ring
                 drawArc(
                     color = trackColor,
                     startAngle = 0f,
@@ -165,7 +170,7 @@ fun CategoryDonutChart(
             Spacer(modifier = Modifier.height(16.dp))
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 slices.forEach { slice ->
                     DonutLegendRow(
@@ -183,6 +188,7 @@ private fun DonutLegendRow(
     slice: DonutSliceUi,
     onClick: () -> Unit,
 ) {
+    val mp = LocalMoneyPalColors.current
     val sliceColor = remember(slice.colorHex) { parseHexColor(slice.colorHex) }
     val percentText = remember(slice.percentage) {
         val clamped = slice.percentage.coerceIn(0f, 100f)
@@ -195,92 +201,315 @@ private fun DonutLegendRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (mp.isDark) mp.bar.copy(alpha = 0.45f) else Color(0xFFF8FAFC),
         shape = RoundedCornerShape(14.dp),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(sliceColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (slice.icon.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(sliceColor.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = slice.icon.ifBlank { "📦" }, fontSize = 17.sp)
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = slice.icon,
-                        fontSize = 16.sp,
+                        text = slice.label,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mp.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(sliceColor),
+                    if (slice.averageText.isNotBlank()) {
+                        Text(
+                            text = slice.averageText,
+                            fontSize = 12.sp,
+                            color = mp.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = slice.amountText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = mp.text,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = percentText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = mp.textSecondary,
+                        maxLines = 1,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(sliceColor),
-                    )
-                    Text(
-                        text = slice.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
+            // Full-width progress bar extending across the entire section
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(mp.divider),
+            ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.85f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth((slice.percentage / 100f).coerceIn(0.02f, 1f))
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(sliceColor),
+                        .fillMaxWidth((slice.percentage / 100f).coerceIn(0.02f, 1f))
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(sliceColor),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Smooth Spending Over Time (in Days / Months) Line Chart with optional Prediction overlay
+ * (dashed line projecting average daily spending across remaining days of the current month).
+ */
+@Composable
+fun SpendingOverTimeLineChart(
+    labels: List<String>,
+    actualData: List<Double>,
+    predictionData: List<Double>? = null,
+    actualLastIndex: Int = actualData.lastIndex,
+    lineColor: Color,
+    predictionColor: Color = Color(0xFFFF9800),
+    actualLabel: String = "Actual",
+    predictionLabel: String = "Prediction",
+    modifier: Modifier = Modifier
+) {
+    val mp = LocalMoneyPalColors.current
+    val gridColor = mp.divider
+    val labelColor = mp.textSecondary
+
+    var played by remember(actualData, predictionData) { mutableStateOf(false) }
+    LaunchedEffect(actualData, predictionData) { played = true }
+    val progress by animateFloatAsState(
+        targetValue = if (played) 1f else 0f,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "lineChartProgress"
+    )
+
+    val maxValue = remember(actualData, predictionData) {
+        val m1 = actualData.maxOrNull() ?: 0.0
+        val m2 = predictionData?.maxOrNull() ?: 0.0
+        val raw = max(m1, m2)
+        if (raw <= 0.0) 10.0 else raw * 1.15
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LegendChip(color = lineColor, label = actualLabel)
+            if (predictionData != null) {
+                Spacer(modifier = Modifier.width(14.dp))
+                LegendChip(color = predictionColor, label = predictionLabel)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (actualData.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("No data yet", color = labelColor, fontSize = 14.sp)
+            }
+            return@Column
+        }
+
+        val yTicks = remember(maxValue) {
+            listOf(maxValue, maxValue * 2.0 / 3.0, maxValue / 3.0, 0.0)
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(175.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(42.dp)
+                    .height(175.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                yTicks.forEach { tick ->
+                    Text(
+                        text = formatCompactAxisValue(tick),
+                        fontSize = 10.sp,
+                        color = labelColor,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Column(horizontalAlignment = Alignment.End) {
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(166.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val count = actualData.size.coerceAtLeast(2)
+                val stepX = w / (count - 1).coerceAtLeast(1).toFloat()
+
+                // Horizontal grid lines
+                for (i in 0..3) {
+                    val y = h * (i / 3f)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = if (i == 3) 1.5.dp.toPx() else 1.dp.toPx()
+                    )
+                }
+
+                fun yFor(value: Double): Float {
+                    val ratio = (value.coerceAtLeast(0.0) / maxValue).toFloat().coerceIn(0f, 1f)
+                    return h - (h * ratio * progress)
+                }
+
+                // Draw prediction dashed line first (from actualLastIndex to end)
+                if (predictionData != null && predictionData.size == actualData.size && actualLastIndex in 0 until count - 1) {
+                    val predPath = Path()
+                    val startIdx = actualLastIndex.coerceAtLeast(0)
+                    predPath.moveTo(startIdx * stepX, yFor(predictionData[startIdx]))
+                    for (i in (startIdx + 1) until count) {
+                        predPath.lineTo(i * stepX, yFor(predictionData[i]))
+                    }
+                    drawPath(
+                        path = predPath,
+                        color = predictionColor,
+                        style = Stroke(
+                            width = 2.6.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                        )
+                    )
+                    // Subtle end dot on prediction
+                    val lastX = (count - 1) * stepX
+                    val lastY = yFor(predictionData.last())
+                    drawCircle(color = predictionColor, radius = 4.dp.toPx(), center = Offset(lastX, lastY))
+                }
+
+                // Draw actual line + soft gradient fill up to actualLastIndex
+                val endIdx = actualLastIndex.coerceIn(0, actualData.lastIndex)
+                if (endIdx >= 0) {
+                    val linePath = Path()
+                    val fillPath = Path()
+                    val firstY = yFor(actualData[0])
+                    linePath.moveTo(0f, firstY)
+                    fillPath.moveTo(0f, h)
+                    fillPath.lineTo(0f, firstY)
+
+                    for (i in 1..endIdx) {
+                        val x = i * stepX
+                        val y = yFor(actualData[i])
+                        linePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                    fillPath.lineTo(endIdx * stepX, h)
+                    fillPath.close()
+
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(lineColor.copy(alpha = 0.22f), Color.Transparent),
+                            startY = 0f,
+                            endY = h
+                        )
+                    )
+                    drawPath(
+                        path = linePath,
+                        color = lineColor,
+                        style = Stroke(
+                            width = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+
+                    // Highlight non-zero points & current-day endpoint
+                    for (i in 0..endIdx) {
+                        if (actualData[i] > 0.0 || i == endIdx) {
+                            drawCircle(
+                                color = lineColor,
+                                radius = if (i == endIdx) 4.5.dp.toPx() else 3.dp.toPx(),
+                                center = Offset(i * stepX, yFor(actualData[i]))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Clean sampled X-axis labels (avoid crowding 31 day numbers)
+        val sampledIndices = remember(labels.size) {
+            if (labels.size <= 7) labels.indices.toList()
+            else {
+                val step = max(1, labels.size / 6)
+                buildList {
+                    var idx = 0
+                    while (idx < labels.size) {
+                        add(idx)
+                        idx += step
+                    }
+                    if (last() != labels.lastIndex) add(labels.lastIndex)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 50.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            sampledIndices.forEach { idx ->
                 Text(
-                    text = slice.amountText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    text = percentText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = labels.getOrElse(idx) { "" },
+                    fontSize = 10.sp,
+                    color = labelColor,
+                    maxLines = 1
                 )
             }
         }
@@ -323,7 +552,6 @@ fun IncomeExpenseBarChart(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Legend row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
@@ -343,11 +571,7 @@ fun IncomeExpenseBarChart(
                     .height(160.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "—",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = labelColor,
-                )
+                Text(text = "—", style = MaterialTheme.typography.bodyMedium, color = labelColor)
             }
             return@Column
         }
@@ -362,7 +586,6 @@ fun IncomeExpenseBarChart(
                 .height(172.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            // Y-axis compact labels
             Column(
                 modifier = Modifier
                     .width(42.dp)
@@ -384,7 +607,6 @@ fun IncomeExpenseBarChart(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Bars + Grid Canvas
             Canvas(
                 modifier = Modifier
                     .weight(1f)
@@ -408,7 +630,7 @@ fun IncomeExpenseBarChart(
                 val groupWidth = chartWidth / groupCount.toFloat()
                 val pairGap = 3.dp.toPx()
                 val maxBarWidth = 14.dp.toPx()
-                val barWidth = ((groupWidth * 0.64f - pairGap) / 2f).coerceIn(4.dp.toPx(), maxBarWidth)
+                val barWidth = ((groupWidth * 0.64f - pairGap) / 2f).coerceIn(3.dp.toPx(), maxBarWidth)
                 val cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
 
                 points.forEachIndexed { index, point ->
@@ -441,28 +663,6 @@ fun IncomeExpenseBarChart(
                         )
                     }
                 }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // X-axis labels aligned with bars
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 50.dp),
-        ) {
-            points.forEach { point ->
-                Text(
-                    text = point.label,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    color = labelColor,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

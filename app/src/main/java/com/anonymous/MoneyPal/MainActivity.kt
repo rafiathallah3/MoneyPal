@@ -2,24 +2,43 @@ package com.anonymous.MoneyPal
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -28,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,12 +55,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.remote.DriveSyncManager
+import com.anonymous.MoneyPal.platform.SupportAdManager
 import com.anonymous.MoneyPal.ui.MoneyPalViewModel
 import com.anonymous.MoneyPal.ui.components.AddTransactionSheet
 import com.anonymous.MoneyPal.ui.components.DrawerDestination
@@ -56,6 +84,7 @@ import com.anonymous.MoneyPal.ui.screens.ExportRecordScreen
 import com.anonymous.MoneyPal.ui.screens.PreferencesScreen
 import com.anonymous.MoneyPal.ui.screens.RecordsScreen
 import com.anonymous.MoneyPal.ui.screens.WelcomeScreen
+import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import com.anonymous.MoneyPal.ui.theme.MoneyPalTheme
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -65,6 +94,8 @@ import java.time.LocalDate
 
 private enum class PendingDriveOp { BACKUP, RESTORE }
 
+private const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.anonymous.MoneyPal"
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MoneyPalViewModel by viewModels()
@@ -73,6 +104,7 @@ class MainActivity : ComponentActivity() {
     private var pendingCsvRange: Pair<LocalDate?, LocalDate?> = null to null
     private var pendingReminderSchedule: Pair<Int, Int>? = null
     private val pendingPickedImageUri = mutableStateOf<String?>(null)
+    private val showThankYouModal = mutableStateOf(false)
 
     private val pickReceiptLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -169,12 +201,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SupportAdManager.initializeAndPreload(this)
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val isSupportAdReady by SupportAdManager.isAdReady.collectAsStateWithLifecycle()
             MoneyPalTheme(themeMode = state.settings.themeMode) {
                 MoneyPalRootHost(
                     viewModel = viewModel,
                     pendingImageUri = pendingPickedImageUri.value,
+                    isSupportAdReady = isSupportAdReady,
+                    showThankYou = showThankYouModal.value,
+                    onDismissThankYou = { showThankYouModal.value = false },
                     onClearPendingImage = { pendingPickedImageUri.value = null },
                     onPickReceipt = {
                         pickReceiptLauncher.launch(
@@ -202,6 +239,20 @@ class MainActivity : ComponentActivity() {
                         } else {
                             viewModel.setReminder(enabled, hour, minute)
                         }
+                    },
+                    onRateApp = {
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_STORE_URL)))
+                        }.onFailure {
+                            viewModel.showStatusMessage("Could not open Play Store")
+                        }
+                    },
+                    onSupportAd = {
+                        SupportAdManager.showSupportAd(
+                            activity = this,
+                            onRewardEarned = { showThankYouModal.value = true },
+                            onNotReady = { viewModel.showStatusMessage("Support ad is still loading. Please try again in a moment.") }
+                        )
                     }
                 )
             }
@@ -249,6 +300,9 @@ class MainActivity : ComponentActivity() {
 private fun MoneyPalRootHost(
     viewModel: MoneyPalViewModel,
     pendingImageUri: String?,
+    isSupportAdReady: Boolean,
+    showThankYou: Boolean,
+    onDismissThankYou: () -> Unit,
     onClearPendingImage: () -> Unit,
     onPickReceipt: () -> Unit,
     onExportCsv: (LocalDate?, LocalDate?) -> Unit,
@@ -256,9 +310,13 @@ private fun MoneyPalRootHost(
     onPickLocalJson: () -> Unit,
     onBackupDrive: () -> Unit,
     onRestoreDrive: () -> Unit,
-    onToggleReminder: (Boolean, Int, Int) -> Unit
+    onToggleReminder: (Boolean, Int, Int) -> Unit,
+    onRateApp: () -> Unit,
+    onSupportAd: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val mp = LocalMoneyPalColors.current
+    val view = LocalView.current
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -270,6 +328,24 @@ private fun MoneyPalRootHost(
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+
+    val isOnSideOrWelcome = !state.settings.hasLaunched || activeDrawerScreen != null
+
+    // Dynamically adjust status bar & Android navigation bar icon contrast so they are NEVER invisible!
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        // On light side screens / Welcome, top background is light -> dark status icons.
+        // On main tabs, top header is solid #007bff blue -> white status icons.
+        controller.isAppearanceLightStatusBars = !mp.isDark && isOnSideOrWelcome
+        // Bottom background is light gradient / #f8f9fa in light mode -> dark nav bar icons!
+        controller.isAppearanceLightNavigationBars = !mp.isDark
+    }
+
+    // Native Android Back button smoothly returns from side screens
+    BackHandler(enabled = activeDrawerScreen != null) {
+        activeDrawerScreen = null
+    }
 
     val t: (String) -> String = remember(state.settings.languageCode) {
         { key -> viewModel.t(key) }
@@ -285,198 +361,249 @@ private fun MoneyPalRootHost(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (!state.settings.hasLaunched) {
-            if (showWelcomeRestore) {
-                BackupRestoreScreen(
-                    settings = state.settings,
-                    isSyncing = state.isSyncing,
-                    pendingRestoreSummary = state.pendingRestoreSummary,
-                    initialTab = 1,
-                    t = t,
-                    onBack = { showWelcomeRestore = false },
-                    onBackupToDrive = onBackupDrive,
-                    onRestoreFromDrive = {
-                        onRestoreDrive()
-                        viewModel.setHasLaunched()
-                    },
-                    onExportLocalJson = onExportLocalJson,
-                    onPickLocalJsonForRestore = onPickLocalJson,
-                    onConfirmPendingRestore = {
-                        viewModel.confirmLocalRestore()
-                        viewModel.setHasLaunched()
-                        showWelcomeRestore = false
-                    },
-                    onDismissPendingRestore = viewModel::cancelLocalRestore
-                )
-            } else {
-                WelcomeScreen(
-                    settings = state.settings,
-                    t = t,
-                    onSelectLanguage = viewModel::setLanguageCode,
-                    onSelectCurrency = viewModel::setCurrencySymbol,
-                    onSaveReminder = onToggleReminder,
-                    onOpenRestore = { showWelcomeRestore = true },
-                    onFinish = viewModel::setHasLaunched
-                )
-            }
-        } else if (activeDrawerScreen != null) {
-            when (activeDrawerScreen!!) {
-                DrawerDestination.ALL_TRANSACTIONS -> AllTransactionsScreen(
-                    transactions = state.transactions,
-                    customCategories = state.customCategories,
-                    settings = state.settings,
-                    t = t,
-                    onBack = { activeDrawerScreen = null },
-                    onEditTransaction = { tx -> editingTransaction = tx }
-                )
-                DrawerDestination.EXPORT_RECORD -> ExportRecordScreen(
-                    transactions = state.transactions,
-                    settings = state.settings,
-                    t = t,
-                    onBack = { activeDrawerScreen = null },
-                    onExportCsv = onExportCsv
-                )
-                DrawerDestination.BACKUP -> BackupRestoreScreen(
-                    settings = state.settings,
-                    isSyncing = state.isSyncing,
-                    pendingRestoreSummary = state.pendingRestoreSummary,
-                    initialTab = 0,
-                    t = t,
-                    onBack = { activeDrawerScreen = null },
-                    onBackupToDrive = onBackupDrive,
-                    onRestoreFromDrive = onRestoreDrive,
-                    onExportLocalJson = onExportLocalJson,
-                    onPickLocalJsonForRestore = onPickLocalJson,
-                    onConfirmPendingRestore = viewModel::confirmLocalRestore,
-                    onDismissPendingRestore = viewModel::cancelLocalRestore
-                )
-                DrawerDestination.RESTORE -> BackupRestoreScreen(
-                    settings = state.settings,
-                    isSyncing = state.isSyncing,
-                    pendingRestoreSummary = state.pendingRestoreSummary,
-                    initialTab = 1,
-                    t = t,
-                    onBack = { activeDrawerScreen = null },
-                    onBackupToDrive = onBackupDrive,
-                    onRestoreFromDrive = onRestoreDrive,
-                    onExportLocalJson = onExportLocalJson,
-                    onPickLocalJsonForRestore = onPickLocalJson,
-                    onConfirmPendingRestore = viewModel::confirmLocalRestore,
-                    onDismissPendingRestore = viewModel::cancelLocalRestore
-                )
-                DrawerDestination.PREFERENCES -> PreferencesScreen(
-                    settings = state.settings,
-                    t = t,
-                    onBack = { activeDrawerScreen = null },
-                    onThemeChange = viewModel::setThemeMode,
-                    onCurrencyChange = viewModel::setCurrencySymbol,
-                    onLanguageChange = viewModel::setLanguageCode,
-                    onReminderChange = onToggleReminder
-                )
-            }
-        } else {
-            val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                drawerContent = {
-                    MoneyPalDrawerContent(
+            AnimatedContent(
+                targetState = showWelcomeRestore,
+                transitionSpec = {
+                    if (targetState) {
+                        (slideInHorizontally(tween(280)) { it / 3 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(280)) { -it / 6 } + fadeOut(tween(180)))
+                    } else {
+                        (slideInHorizontally(tween(280)) { -it / 6 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(180)))
+                    }
+                },
+                label = "welcomeTransition"
+            ) { showingRestore ->
+                if (showingRestore) {
+                    Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+                        BackupRestoreScreen(
+                            settings = state.settings,
+                            isSyncing = state.isSyncing,
+                            pendingRestoreSummary = state.pendingRestoreSummary,
+                            initialTab = 1,
+                            t = t,
+                            onBack = { showWelcomeRestore = false },
+                            onBackupToDrive = onBackupDrive,
+                            onRestoreFromDrive = {
+                                onRestoreDrive()
+                                viewModel.setHasLaunched()
+                            },
+                            onExportLocalJson = onExportLocalJson,
+                            onPickLocalJsonForRestore = onPickLocalJson,
+                            onConfirmPendingRestore = {
+                                viewModel.confirmLocalRestore()
+                                viewModel.setHasLaunched()
+                                showWelcomeRestore = false
+                            },
+                            onDismissPendingRestore = viewModel::cancelLocalRestore
+                        )
+                    }
+                } else {
+                    WelcomeScreen(
+                        settings = state.settings,
                         t = t,
-                        onSelect = { dest ->
-                            scope.launch { drawerState.close() }
-                            activeDrawerScreen = dest
-                        },
-                        onResetRecords = {
-                            scope.launch { drawerState.close() }
-                            showResetConfirm = true
-                        }
+                        onSelectLanguage = viewModel::setLanguageCode,
+                        onSelectCurrency = viewModel::setCurrencySymbol,
+                        onSaveReminder = onToggleReminder,
+                        onOpenRestore = { showWelcomeRestore = true },
+                        onFinish = viewModel::setHasLaunched
                     )
                 }
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxSize()
-                        ) { page ->
-                            when (page) {
-                                0 -> RecordsScreen(
-                                    transactions = state.transactions,
-                                    customCategories = state.customCategories,
-                                    settings = state.settings,
-                                    t = t,
-                                    onOpenDrawer = openDrawer,
-                                    onOpenAllTransactions = { activeDrawerScreen = DrawerDestination.ALL_TRANSACTIONS },
-                                    onEditTransaction = { tx -> editingTransaction = tx },
-                                    onDeleteTransaction = viewModel::deleteTransaction
-                                )
-                                1 -> AnalysisScreen(
-                                    transactions = state.transactions,
-                                    customCategories = state.customCategories,
-                                    settings = state.settings,
-                                    t = t,
-                                    onOpenDrawer = openDrawer,
-                                    onEditTransaction = { tx -> editingTransaction = tx },
-                                    onDeleteTransaction = viewModel::deleteTransaction
-                                )
-                                2 -> BudgetScreen(
-                                    transactions = state.transactions,
-                                    customCategories = state.customCategories,
-                                    budgets = state.budgets,
-                                    settings = state.settings,
-                                    t = t,
-                                    onOpenDrawer = openDrawer,
-                                    onSetBudget = viewModel::setBudget
-                                )
-                                else -> CategoriesScreen(
-                                    customCategories = state.customCategories,
-                                    settings = state.settings,
-                                    t = t,
-                                    showAddDialogExternal = showAddCategoryDialog,
-                                    onDismissAddDialogExternal = { showAddCategoryDialog = false },
-                                    onOpenDrawer = openDrawer,
-                                    onSaveCategory = { cat ->
-                                        viewModel.saveCategory(
-                                            existing = state.customCategories.firstOrNull { it.id == cat.id },
-                                            name = cat.name,
-                                            icon = cat.icon,
-                                            colorHex = cat.color,
-                                            type = cat.type
-                                        )
-                                    },
-                                    onDeleteCategory = viewModel::deleteCategory
-                                )
-                            }
-                        }
-
-                        if (pagerState.currentPage == 0 || pagerState.currentPage == 3) {
-                            MoneyPalFab(
-                                onClick = {
-                                    if (pagerState.currentPage == 0) {
-                                        editingTransaction = null
-                                        showAddTxSheet = true
-                                    } else {
-                                        showAddCategoryDialog = true
-                                    }
-                                },
-                                contentDescription = if (pagerState.currentPage == 0) "Add transaction" else "Add category",
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 22.dp, bottom = 22.dp)
+            }
+        } else {
+            // Smooth native horizontal slide + subtle fade between Main Tabs and Side Pages
+            AnimatedContent(
+                targetState = activeDrawerScreen,
+                transitionSpec = {
+                    if (targetState != null) {
+                        // Entering a side page from right
+                        (slideInHorizontally(tween(280)) { it / 2 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(280)) { -it / 6 } + fadeOut(tween(180)))
+                    } else {
+                        // Returning to main tabs from left
+                        (slideInHorizontally(tween(280)) { -it / 6 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(280)) { it / 2 } + fadeOut(tween(180)))
+                    }
+                },
+                label = "pageTransition"
+            ) { destination ->
+                if (destination != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(mp.backgroundBrush)
+                            .navigationBarsPadding()
+                    ) {
+                        when (destination) {
+                            DrawerDestination.ALL_TRANSACTIONS -> AllTransactionsScreen(
+                                transactions = state.transactions,
+                                customCategories = state.customCategories,
+                                settings = state.settings,
+                                t = t,
+                                onBack = { activeDrawerScreen = null },
+                                onEditTransaction = { tx -> editingTransaction = tx }
+                            )
+                            DrawerDestination.EXPORT_RECORD -> ExportRecordScreen(
+                                transactions = state.transactions,
+                                settings = state.settings,
+                                t = t,
+                                onBack = { activeDrawerScreen = null },
+                                onExportCsv = onExportCsv
+                            )
+                            DrawerDestination.BACKUP -> BackupRestoreScreen(
+                                settings = state.settings,
+                                isSyncing = state.isSyncing,
+                                pendingRestoreSummary = state.pendingRestoreSummary,
+                                initialTab = 0,
+                                t = t,
+                                onBack = { activeDrawerScreen = null },
+                                onBackupToDrive = onBackupDrive,
+                                onRestoreFromDrive = onRestoreDrive,
+                                onExportLocalJson = onExportLocalJson,
+                                onPickLocalJsonForRestore = onPickLocalJson,
+                                onConfirmPendingRestore = viewModel::confirmLocalRestore,
+                                onDismissPendingRestore = viewModel::cancelLocalRestore
+                            )
+                            DrawerDestination.RESTORE -> BackupRestoreScreen(
+                                settings = state.settings,
+                                isSyncing = state.isSyncing,
+                                pendingRestoreSummary = state.pendingRestoreSummary,
+                                initialTab = 1,
+                                t = t,
+                                onBack = { activeDrawerScreen = null },
+                                onBackupToDrive = onBackupDrive,
+                                onRestoreFromDrive = onRestoreDrive,
+                                onExportLocalJson = onExportLocalJson,
+                                onPickLocalJsonForRestore = onPickLocalJson,
+                                onConfirmPendingRestore = viewModel::confirmLocalRestore,
+                                onDismissPendingRestore = viewModel::cancelLocalRestore
+                            )
+                            DrawerDestination.PREFERENCES -> PreferencesScreen(
+                                settings = state.settings,
+                                t = t,
+                                onBack = { activeDrawerScreen = null },
+                                onThemeChange = viewModel::setThemeMode,
+                                onCurrencyChange = viewModel::setCurrencySymbol,
+                                onLanguageChange = viewModel::setLanguageCode,
+                                onReminderChange = onToggleReminder
                             )
                         }
                     }
-
-                    MoneyPalBottomBar(
-                        selectedTab = pagerState.currentPage,
-                        labels = listOf(
-                            t("tabs.home").ifBlank { "Home" },
-                            t("tabs.analysis").ifBlank { "Analysis" },
-                            t("tabs.budgets").ifBlank { "Budgets" },
-                            t("tabs.categories").ifBlank { "Categories" }
-                        ),
-                        onSelectTab = { idx ->
-                            scope.launch { pagerState.scrollToPage(idx) }
+                } else {
+                    val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        drawerContent = {
+                            MoneyPalDrawerContent(
+                                t = t,
+                                isSupportAdReady = isSupportAdReady,
+                                onSelect = { dest ->
+                                    scope.launch { drawerState.close() }
+                                    activeDrawerScreen = dest
+                                },
+                                onResetRecords = {
+                                    scope.launch { drawerState.close() }
+                                    showResetConfirm = true
+                                },
+                                onRateApp = {
+                                    scope.launch { drawerState.close() }
+                                    onRateApp()
+                                },
+                                onSupportAd = {
+                                    scope.launch { drawerState.close() }
+                                    onSupportAd()
+                                }
+                            )
                         }
-                    )
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                HorizontalPager(
+                                    state = pagerState,
+                                    modifier = Modifier.fillMaxSize()
+                                ) { page ->
+                                    when (page) {
+                                        0 -> RecordsScreen(
+                                            transactions = state.transactions,
+                                            customCategories = state.customCategories,
+                                            settings = state.settings,
+                                            t = t,
+                                            onOpenDrawer = openDrawer,
+                                            onOpenAllTransactions = { activeDrawerScreen = DrawerDestination.ALL_TRANSACTIONS },
+                                            onEditTransaction = { tx -> editingTransaction = tx },
+                                            onDeleteTransaction = viewModel::deleteTransaction
+                                        )
+                                        1 -> AnalysisScreen(
+                                            transactions = state.transactions,
+                                            customCategories = state.customCategories,
+                                            settings = state.settings,
+                                            t = t,
+                                            onOpenDrawer = openDrawer,
+                                            onEditTransaction = { tx -> editingTransaction = tx },
+                                            onDeleteTransaction = viewModel::deleteTransaction
+                                        )
+                                        2 -> BudgetScreen(
+                                            transactions = state.transactions,
+                                            customCategories = state.customCategories,
+                                            budgets = state.budgets,
+                                            settings = state.settings,
+                                            t = t,
+                                            onOpenDrawer = openDrawer,
+                                            onSetBudget = viewModel::setBudget
+                                        )
+                                        else -> CategoriesScreen(
+                                            customCategories = state.customCategories,
+                                            settings = state.settings,
+                                            t = t,
+                                            showAddDialogExternal = showAddCategoryDialog,
+                                            onDismissAddDialogExternal = { showAddCategoryDialog = false },
+                                            onOpenDrawer = openDrawer,
+                                            onSaveCategory = { cat ->
+                                                viewModel.saveCategory(
+                                                    existing = state.customCategories.firstOrNull { it.id == cat.id },
+                                                    name = cat.name,
+                                                    icon = cat.icon,
+                                                    colorHex = cat.color,
+                                                    type = cat.type
+                                                )
+                                            },
+                                            onDeleteCategory = viewModel::deleteCategory
+                                        )
+                                    }
+                                }
+
+                                if (pagerState.currentPage == 0 || pagerState.currentPage == 3) {
+                                    MoneyPalFab(
+                                        onClick = {
+                                            if (pagerState.currentPage == 0) {
+                                                editingTransaction = null
+                                                showAddTxSheet = true
+                                            } else {
+                                                showAddCategoryDialog = true
+                                            }
+                                        },
+                                        contentDescription = if (pagerState.currentPage == 0) "Add transaction" else "Add category",
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(end = 22.dp, bottom = 22.dp)
+                                    )
+                                }
+                            }
+
+                            MoneyPalBottomBar(
+                                selectedTab = pagerState.currentPage,
+                                labels = listOf(
+                                    t("tabs.home").takeUnless { it == "tabs.home" } ?: "Home",
+                                    t("tabs.analysis").takeUnless { it == "tabs.analysis" } ?: "Analysis",
+                                    t("tabs.budgets").takeUnless { it == "tabs.budgets" } ?: "Budgets",
+                                    t("tabs.categories").takeUnless { it == "tabs.categories" } ?: "Categories"
+                                ),
+                                onSelectTab = { idx ->
+                                    scope.launch { pagerState.scrollToPage(idx) }
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -534,7 +661,7 @@ private fun MoneyPalRootHost(
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text(t("drawer.reset_records").ifBlank { "Reset Records" }) },
+            title = { Text(t("drawer.reset_records").takeUnless { it == "drawer.reset_records" } ?: "Reset Records") },
             text = { Text("Delete all transactions permanently?") },
             confirmButton = {
                 TextButton(onClick = {
@@ -544,6 +671,51 @@ private fun MoneyPalRootHost(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showThankYou) {
+        AlertDialog(
+            onDismissRequest = onDismissThankYou,
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFCE4EC)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = Color(0xFFFF4081),
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = t("drawer.thank_you").takeUnless { it == "drawer.thank_you" } ?: "Thank You!",
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = t("drawer.thank_you_desc").takeUnless { it == "drawer.thank_you_desc" }
+                            ?: "Thanks for the support! Your contribution helps us improve MoneyPal.",
+                        textAlign = TextAlign.Center,
+                        fontSize = 15.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissThankYou) {
+                    Text("Close", fontWeight = FontWeight.Bold, color = mp.primary)
+                }
             }
         )
     }

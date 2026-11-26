@@ -51,15 +51,23 @@ import com.anonymous.MoneyPal.ui.components.BalanceCalendar
 import com.anonymous.MoneyPal.ui.components.CalendarDayData
 import com.anonymous.MoneyPal.ui.components.CategoryDonutChart
 import com.anonymous.MoneyPal.ui.components.DonutSliceUi
-import com.anonymous.MoneyPal.ui.components.IncomeExpenseBarChart
 import com.anonymous.MoneyPal.ui.components.MoneyPalMainHeader
 import com.anonymous.MoneyPal.ui.components.MoneyPalTransactionCard
-import com.anonymous.MoneyPal.ui.components.TrendBarUi
+import com.anonymous.MoneyPal.ui.components.SpendingOverTimeLineChart
 import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private data class LineSeriesModel(
+    val title: String,
+    val labels: List<String>,
+    val actualData: List<Double>,
+    val predictionData: List<Double>?,
+    val actualLastIndex: Int,
+    val projectedMonthTotal: Double?
+)
 
 @Composable
 fun AnalysisScreen(
@@ -89,13 +97,18 @@ fun AnalysisScreen(
             customCategories = customCategories,
             lang = settings.languageCode
         ).map { slice ->
+            val avg = if (slice.count > 0) slice.amount / slice.count else 0.0
+            val avgFormatted = MoneyPalAnalytics.formatCurrency(avg, settings.currencySymbol)
+            val txCountLabel = if (slice.count == 1) "1 tx" else "${slice.count} txs"
             DonutSliceUi(
                 id = slice.categoryId,
                 label = slice.name,
                 icon = slice.icon,
                 colorHex = slice.colorHex,
                 amountText = MoneyPalAnalytics.formatCurrency(slice.amount, settings.currencySymbol),
-                percentage = slice.percentage
+                percentage = slice.percentage,
+                averageText = "Avg: $avgFormatted • $txCountLabel",
+                count = slice.count
             )
         }
     }
@@ -104,10 +117,81 @@ fun AnalysisScreen(
         periodTransactions.filter { it.type == transactionType }.sumOf { it.amount }
     }
 
-    val trendBars = remember(transactions, summaryMode, selectedDate) {
-        val trendMode = if (summaryMode == SummaryMode.DAY) SummaryMode.MONTH else summaryMode
-        MoneyPalAnalytics.trendSeries(transactions, trendMode, selectedDate).map { pt ->
-            TrendBarUi(label = pt.label, income = pt.income, expense = pt.expense)
+    // Spending Over Time (in Days / Months) + Prediction Chart (matching main:analysis.tsx)
+    val lineSeries = remember(transactions, summaryMode, selectedDate, transactionType) {
+        val today = LocalDate.now()
+        val isExpense = transactionType == "expense"
+        val noun = if (isExpense) "Spending" else "Income"
+
+        when (summaryMode) {
+            SummaryMode.MONTH -> {
+                val ym = YearMonth.from(selectedDate)
+                val daysInMonth = ym.lengthOfMonth()
+                val monthPrefix = ym.toString()
+                val isCurrentMonth = ym == YearMonth.from(today)
+                val currentDay = today.dayOfMonth
+
+                val dailyTotals = DoubleArray(daysInMonth)
+                for (tx in transactions) {
+                    if (tx.type == transactionType && tx.date.startsWith(monthPrefix)) {
+                        val day = tx.date.substring(8, 10).toIntOrNull()
+                        if (day != null && day in 1..daysInMonth) {
+                            dailyTotals[day - 1] += tx.amount
+                        }
+                    }
+                }
+
+                val labels = (1..daysInMonth).map { it.toString() }
+                val actualList = dailyTotals.toList()
+
+                var predictionList: List<Double>? = null
+                var projectedMonthTotal: Double? = null
+                val actualEndIdx = if (isCurrentMonth) (currentDay - 1).coerceIn(0, daysInMonth - 1) else daysInMonth - 1
+
+                if (isCurrentMonth && currentDay > 0) {
+                    val spentSoFar = (0 until currentDay).sumOf { dailyTotals[it] }
+                    if (spentSoFar > 0.0) {
+                        val avgPerDay = spentSoFar / currentDay.toDouble()
+                        predictionList = (0 until daysInMonth).map { idx ->
+                            if (idx < currentDay) dailyTotals[idx] else avgPerDay
+                        }
+                        projectedMonthTotal = spentSoFar + avgPerDay * (daysInMonth - currentDay)
+                    }
+                }
+
+                LineSeriesModel(
+                    title = "$noun over Time (in Days)",
+                    labels = labels,
+                    actualData = actualList,
+                    predictionData = predictionList,
+                    actualLastIndex = actualEndIdx,
+                    projectedMonthTotal = projectedMonthTotal
+                )
+            }
+
+            SummaryMode.YEAR -> {
+                val points = MoneyPalAnalytics.trendSeries(transactions, SummaryMode.YEAR, selectedDate)
+                LineSeriesModel(
+                    title = "$noun over Time (Months)",
+                    labels = points.map { it.label },
+                    actualData = points.map { if (isExpense) it.expense else it.income },
+                    predictionData = null,
+                    actualLastIndex = points.lastIndex.coerceAtLeast(0),
+                    projectedMonthTotal = null
+                )
+            }
+
+            else -> {
+                val points = MoneyPalAnalytics.trendSeries(transactions, SummaryMode.ALL, selectedDate)
+                LineSeriesModel(
+                    title = "$noun over Time (12 Months)",
+                    labels = points.map { it.label },
+                    actualData = points.map { if (isExpense) it.expense else it.income },
+                    predictionData = null,
+                    actualLastIndex = points.lastIndex.coerceAtLeast(0),
+                    projectedMonthTotal = null
+                )
+            }
         }
     }
 
@@ -130,7 +214,7 @@ fun AnalysisScreen(
         when (summaryMode) {
             SummaryMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
             SummaryMode.YEAR -> selectedDate.year.toString()
-            else -> t("all_time").ifBlank { "All Time" }
+            else -> t("all_time").takeUnless { it == "all_time" } ?: "All Time"
         }
     }
 
@@ -207,9 +291,9 @@ fun AnalysisScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
-                            SummaryMode.MONTH to t("summary.Month").ifBlank { "Month" },
-                            SummaryMode.YEAR to t("summary.Year").ifBlank { "Year" },
-                            SummaryMode.ALL to t("all_time").ifBlank { "All Time" }
+                            SummaryMode.MONTH to (t("summary.Month").takeUnless { it == "summary.Month" } ?: "Month"),
+                            SummaryMode.YEAR to (t("summary.Year").takeUnless { it == "summary.Year" } ?: "Year"),
+                            SummaryMode.ALL to (t("all_time").takeUnless { it == "all_time" } ?: "All Time")
                         ).forEach { (mode, label) ->
                             val isActive = summaryMode == mode
                             val scale by animateFloatAsState(
@@ -252,8 +336,8 @@ fun AnalysisScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
-                            "expense" to (t("summary.expenses").ifBlank { "Expenses" } to mp.expense),
-                            "income" to (t("summary.income").ifBlank { "Income" } to mp.income)
+                            "expense" to ((t("summary.expenses").takeUnless { it == "summary.expenses" } ?: "Expenses") to mp.expense),
+                            "income" to ((t("summary.income").takeUnless { it == "summary.income" } ?: "Income") to mp.income)
                         ).forEach { (typeKey, pair) ->
                             val active = transactionType == typeKey
                             Box(
@@ -277,7 +361,7 @@ fun AnalysisScreen(
                 }
             }
 
-            // Donut Chart Card
+            // Donut Chart + Full-width Category Bars + Average Spending Card
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -303,7 +387,7 @@ fun AnalysisScreen(
                 }
             }
 
-            // Trend Bar Chart Card
+            // Spending Over Time (in Days) + Prediction Chart Card
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -313,16 +397,29 @@ fun AnalysisScreen(
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = "Income vs Expenses Trend",
+                            text = lineSeries.title,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = mp.primary
                         )
+                        if (lineSeries.projectedMonthTotal != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Predicted month total: ${MoneyPalAnalytics.formatCurrency(lineSeries.projectedMonthTotal, settings.currencySymbol)}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFFE67E22)
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
-                        IncomeExpenseBarChart(
-                            points = trendBars,
-                            incomeLabel = t("summary.income").ifBlank { "Income" },
-                            expenseLabel = t("summary.expenses").ifBlank { "Expenses" }
+                        SpendingOverTimeLineChart(
+                            labels = lineSeries.labels,
+                            actualData = lineSeries.actualData,
+                            predictionData = lineSeries.predictionData,
+                            actualLastIndex = lineSeries.actualLastIndex,
+                            lineColor = if (transactionType == "expense") mp.expense else mp.income,
+                            actualLabel = if (transactionType == "expense") "Daily Spending" else "Daily Income",
+                            predictionLabel = "Prediction"
                         )
                     }
                 }
@@ -359,7 +456,6 @@ fun AnalysisScreen(
         }
     }
 
-    // Category Detail Modal (when user taps a slice/legend row, matching analysis.tsx)
     selectedSlice?.let { slice ->
         val catTxs = periodTransactions.filter {
             it.type == transactionType && (it.category ?: if (transactionType == "income") "other_income" else "other_expense") == slice.id

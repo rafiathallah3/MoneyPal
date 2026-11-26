@@ -21,13 +21,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anonymous.MoneyPal.data.DefaultCategories
@@ -54,11 +55,10 @@ import com.anonymous.MoneyPal.ui.theme.parseHexColor
 import java.util.UUID
 
 /**
- * Exact port of MoneyPal's app/(tabs)/categories.tsx:
- * - #007bff HeaderAplikasi ("Manage Categories")
- * - White rounded cards for Default Expense Categories, Default Income Categories, and Custom Categories
- * - Custom categories display green/red type badge + blue Edit & red Delete buttons
- * - Add/Edit Category dialog with Name, Emoji icon, Expense/Income toggle, and 36-color 3-row palette.
+ * Polished 1:1 port of MoneyPal's app/(tabs)/categories.tsx:
+ * - Clean Custom Categories card with stacked name + tonal Expense/Income tag and crisp 34dp
+ *   circular tonal Edit/Delete buttons (never clunky or cramped)
+ * - Default Expense Categories & Default Income Categories white cards.
  */
 @Composable
 fun CategoriesScreen(
@@ -72,6 +72,7 @@ fun CategoriesScreen(
     onDeleteCategory: (String) -> Unit
 ) {
     val mp = LocalMoneyPalColors.current
+    var showLocalAddDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<CategoryEntity?>(null) }
 
@@ -81,7 +82,7 @@ fun CategoriesScreen(
             .background(mp.backgroundBrush)
     ) {
         MoneyPalMainHeader(
-            subtitle = t("categories.manage_categories").ifBlank { "Manage Categories" },
+            subtitle = t("categories.manage_categories").takeUnless { it == "categories.manage_categories" } ?: "Manage Categories",
             onOpenDrawer = onOpenDrawer
         )
 
@@ -90,59 +91,113 @@ fun CategoriesScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // Custom Categories Card (shown at top if any exist)
-            if (customCategories.isNotEmpty()) {
-                item {
-                    CategorySectionCard(
-                        title = t("categories.custom_categories").ifBlank { "Custom Categories" },
-                        categories = customCategories,
-                        editable = true,
-                        languageCode = settings.languageCode,
-                        customCategories = customCategories,
-                        t = t,
-                        onEdit = { editingCategory = it },
-                        onDelete = { pendingDelete = it }
-                    )
+            // Custom Categories Card (always visible, polished & balanced)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = mp.card,
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = t("categories.custom_categories").takeUnless { it == "categories.custom_categories" } ?: "Custom Categories",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = mp.primary
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(mp.bar)
+                                    .clickable { showLocalAddDialog = true }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Add custom category",
+                                    tint = mp.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Add",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = mp.primary
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (customCategories.isEmpty()) {
+                            Text(
+                                text = "No custom categories yet. Tap Add or + to create one.",
+                                fontSize = 14.sp,
+                                color = mp.textSecondary,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        } else {
+                            customCategories.forEachIndexed { index, cat ->
+                                CustomCategoryRow(
+                                    cat = cat,
+                                    t = t,
+                                    onEdit = { editingCategory = cat },
+                                    onDelete = { pendingDelete = cat }
+                                )
+                                if (index < customCategories.lastIndex) {
+                                    HorizontalDivider(color = mp.divider, thickness = 0.8.dp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             // Default Expense Categories Card
             item {
-                CategorySectionCard(
-                    title = t("categories.default_expense_categories").ifBlank { "Default Expense Categories" },
+                DefaultCategorySectionCard(
+                    title = t("categories.default_expense_categories").takeUnless { it == "categories.default_expense_categories" }
+                        ?: "Default Expense Categories",
                     categories = DefaultCategories.expenseCategories,
-                    editable = false,
                     languageCode = settings.languageCode,
-                    customCategories = customCategories,
-                    t = t
+                    customCategories = customCategories
                 )
             }
 
             // Default Income Categories Card
             item {
-                CategorySectionCard(
-                    title = t("categories.default_income_categories").ifBlank { "Default Income Categories" },
+                DefaultCategorySectionCard(
+                    title = t("categories.default_income_categories").takeUnless { it == "categories.default_income_categories" }
+                        ?: "Default Income Categories",
                     categories = DefaultCategories.incomeCategories,
-                    editable = false,
                     languageCode = settings.languageCode,
-                    customCategories = customCategories,
-                    t = t
+                    customCategories = customCategories
                 )
             }
         }
     }
 
-    if (showAddDialogExternal || editingCategory != null) {
+    if (showAddDialogExternal || showLocalAddDialog || editingCategory != null) {
         CategoryEditDialog(
             initial = editingCategory,
             t = t,
             onDismiss = {
                 editingCategory = null
+                showLocalAddDialog = false
                 onDismissAddDialogExternal()
             },
             onSave = { saved ->
                 onSaveCategory(saved)
                 editingCategory = null
+                showLocalAddDialog = false
                 onDismissAddDialogExternal()
             }
         )
@@ -151,35 +206,117 @@ fun CategoriesScreen(
     pendingDelete?.let { cat ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text(t("categories.delete_title").ifBlank { "Delete Category" }) },
-            text = { Text(t("categories.delete_message").ifBlank { "Delete \"${cat.name}\"?" }) },
+            title = { Text(t("categories.delete_title").takeUnless { it == "categories.delete_title" } ?: "Delete Category") },
+            text = { Text("Delete \"${cat.name}\"?") },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteCategory(cat.id)
                     pendingDelete = null
                 }) {
-                    Text(t("categories.delete").ifBlank { "Delete" }, color = mp.expense, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = mp.expense, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text(t("categories.cancel").ifBlank { "Cancel" })
-                }
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
             }
         )
     }
 }
 
 @Composable
-private fun CategorySectionCard(
+private fun CustomCategoryRow(
+    cat: CategoryEntity,
+    t: (String) -> String,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val mp = LocalMoneyPalColors.current
+    val isIncome = cat.type == "income"
+    val tagColor = if (isIncome) mp.income else mp.expense
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(parseHexColor(cat.color)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = cat.icon, fontSize = 18.sp)
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = cat.name,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = mp.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(tagColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = if (isIncome) (t("income").takeUnless { it == "income" } ?: "Income")
+                    else (t("expenses").takeUnless { it == "expenses" } ?: "Expense"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tagColor
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(mp.bar)
+                    .clickable(onClick = onEdit),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Edit",
+                    tint = mp.primary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(mp.expense.copy(alpha = 0.13f))
+                    .clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Delete",
+                    tint = mp.expense,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DefaultCategorySectionCard(
     title: String,
     categories: List<CategoryEntity>,
-    editable: Boolean,
     languageCode: String,
-    customCategories: List<CategoryEntity>,
-    t: (String) -> String,
-    onEdit: (CategoryEntity) -> Unit = {},
-    onDelete: (CategoryEntity) -> Unit = {}
+    customCategories: List<CategoryEntity>
 ) {
     val mp = LocalMoneyPalColors.current
     Surface(
@@ -197,8 +334,7 @@ private fun CategorySectionCard(
             )
             Spacer(modifier = Modifier.height(10.dp))
             categories.forEachIndexed { index, cat ->
-                val displayName = if (editable) cat.name
-                else DefaultCategories.translateCategory(cat.id, languageCode, customCategories)
+                val displayName = DefaultCategories.translateCategory(cat.id, languageCode, customCategories)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -222,28 +358,6 @@ private fun CategorySectionCard(
                         color = mp.text,
                         modifier = Modifier.weight(1f)
                     )
-                    if (editable) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (cat.type == "income") mp.income else mp.expense)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = if (cat.type == "income") t("income").ifBlank { "Income" }
-                                else t("expenses").ifBlank { "Expense" },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                        IconButton(onClick = { onEdit(cat) }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = mp.primary, modifier = Modifier.size(20.dp))
-                        }
-                        IconButton(onClick = { onDelete(cat) }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = mp.expense, modifier = Modifier.size(20.dp))
-                        }
-                    }
                 }
                 if (index < categories.lastIndex) {
                     HorizontalDivider(color = mp.divider, thickness = 0.8.dp)
@@ -272,8 +386,7 @@ private fun CategoryEditDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (initial != null) t("categories.edit_category").ifBlank { "Edit Category" }
-                else t("categories.add_category").ifBlank { "Add Category" },
+                text = if (initial != null) "Edit Category" else "Add Category",
                 fontWeight = FontWeight.Bold,
                 color = mp.primary
             )
@@ -283,14 +396,14 @@ private fun CategoryEditDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 35) name = it },
-                    label = { Text(t("categories.name_placeholder").ifBlank { "Category Name" }) },
+                    label = { Text("Category Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = icon,
                     onValueChange = { icon = it },
-                    label = { Text(t("categories.icon_placeholder").ifBlank { "Emoji Icon (e.g. ☕)" }) },
+                    label = { Text("Emoji Icon (e.g. ☕)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -370,11 +483,11 @@ private fun CategoryEditDialog(
                     )
                 }
             ) {
-                Text(t("Save").ifBlank { "Save" }, color = mp.primary, fontWeight = FontWeight.Bold)
+                Text(t("Save").takeUnless { it == "Save" } ?: "Save", color = mp.primary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(t("Cancel").ifBlank { "Cancel" }) }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
 }

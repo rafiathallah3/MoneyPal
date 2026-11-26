@@ -46,6 +46,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -86,6 +87,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.google.android.gms:play-services-auth:21.3.0")
+
+    // Opt-in Rewarded Ad for Drawer Support button
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
 
     // Receipt image loading
     implementation("io.coil-kt:coil-compose:2.7.0")
