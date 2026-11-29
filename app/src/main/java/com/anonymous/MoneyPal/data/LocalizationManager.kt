@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 class LocalizationManager(
@@ -50,6 +51,19 @@ class LocalizationManager(
         "jv" -> "Dina Iki"
         "sn" -> "Dinten Ieu"
         else -> "Today"
+    }
+
+    companion object {
+        fun localeForLanguage(lang: String): Locale = when (lang) {
+            "id" -> Locale("id", "ID")
+            "ja" -> Locale.JAPANESE
+            "zh" -> Locale.SIMPLIFIED_CHINESE
+            "jv" -> Locale("jv", "ID")
+            "sn" -> Locale("su", "ID")
+            "mm" -> Locale("my", "MM")
+            "tl" -> Locale("tet", "TL")
+            else -> Locale.ENGLISH
+        }
     }
 
     private fun loadLocale(lang: String): JsonObject? {

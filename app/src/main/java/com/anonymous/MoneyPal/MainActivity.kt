@@ -466,6 +466,8 @@ private fun MoneyPalRootHost(
         activeDrawerScreen = null
     }
 
+    var dashboardSelectedDate by remember { mutableStateOf(java.time.LocalDate.now()) }
+
     val t: (String) -> String = remember(state.settings.languageCode) {
         { key -> viewModel.t(key) }
     }
@@ -665,6 +667,8 @@ private fun MoneyPalRootHost(
                                             transactions = state.transactions,
                                             customCategories = state.customCategories,
                                             settings = state.settings,
+                                            selectedDate = dashboardSelectedDate,
+                                            onSelectedDateChange = { dashboardSelectedDate = it },
                                             t = t,
                                             onOpenDrawer = openDrawer,
                                             onOpenAllTransactions = { activeDrawerScreen = DrawerDestination.ALL_TRANSACTIONS },
@@ -772,6 +776,7 @@ private fun MoneyPalRootHost(
         ) {
             AddTransactionSheet(
                 initialTransaction = editingTransaction,
+                defaultDate = dashboardSelectedDate,
                 transactions = state.transactions,
                 budgets = state.budgets,
                 customCategories = state.customCategories,
@@ -824,16 +829,25 @@ private fun MoneyPalRootHost(
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text(t("drawer.reset_records").takeUnless { it == "drawer.reset_records" } ?: "Reset Records") },
-            text = { Text("Delete all transactions permanently?") },
+            title = { Text(t("reset_expenses.title").takeUnless { it == "reset_expenses.title" } ?: "Reset Expenses") },
+            text = {
+                Text(
+                    t("reset_expenses.message").takeUnless { it == "reset_expenses.message" }
+                        ?: "This will clear all your expenses. Are you sure?"
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.resetAllTransactions()
                     showResetConfirm = false
-                }) { Text("Reset") }
+                }) {
+                    Text(t("reset_expenses.reset").takeUnless { it == "reset_expenses.reset" } ?: "Reset")
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(t("reset_expenses.cancel").takeUnless { it == "reset_expenses.cancel" } ?: "Cancel")
+                }
             }
         )
     }
@@ -877,7 +891,11 @@ private fun MoneyPalRootHost(
             },
             confirmButton = {
                 TextButton(onClick = onDismissThankYou) {
-                    Text("Close", fontWeight = FontWeight.Bold, color = mp.primary)
+                    Text(
+                        t("general.close").takeUnless { it == "general.close" } ?: "Close",
+                        fontWeight = FontWeight.Bold,
+                        color = mp.primary
+                    )
                 }
             }
         )

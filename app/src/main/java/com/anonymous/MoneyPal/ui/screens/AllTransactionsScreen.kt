@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anonymous.MoneyPal.data.DefaultCategories
+import com.anonymous.MoneyPal.data.LocalizationManager
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
@@ -71,9 +72,16 @@ fun AllTransactionsScreen(
     var query by remember { mutableStateOf("") }
     var filterType by remember { mutableStateOf("all") }
     val today = remember { LocalDate.now() }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault()) }
+    val appLocale = remember(settings.languageCode) {
+        LocalizationManager.localeForLanguage(settings.languageCode)
+    }
+    val dateFormatter = remember(appLocale) {
+        DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", appLocale)
+    }
+    val todayLabel = t("general.today").takeUnless { it == "general.today" } ?: "Today"
+    val yesterdayLabel = t("general.yesterday").takeUnless { it == "general.yesterday" } ?: "Yesterday"
 
-    val groupedByDate = remember(transactions, query, filterType, customCategories, settings.languageCode, today) {
+    val groupedByDate = remember(transactions, query, filterType, customCategories, settings.languageCode, today, todayLabel, yesterdayLabel, dateFormatter) {
         val q = query.trim().lowercase()
         val filtered = transactions
             .filter { tx ->
@@ -97,8 +105,8 @@ fun AllTransactionsScreen(
                 val parsedDate = runCatching { LocalDate.parse(dateKey) }.getOrNull()
                 val label = when (parsedDate) {
                     null -> dateKey
-                    today -> "Today · ${parsedDate.format(dateFormatter)}"
-                    today.minusDays(1) -> "Yesterday · ${parsedDate.format(dateFormatter)}"
+                    today -> "$todayLabel · ${parsedDate.format(dateFormatter)}"
+                    today.minusDays(1) -> "$yesterdayLabel · ${parsedDate.format(dateFormatter)}"
                     else -> parsedDate.format(dateFormatter)
                 }
                 val net = dayTxs.sumOf { if (it.type == "income") it.amount else -it.amount }
@@ -125,7 +133,13 @@ fun AllTransactionsScreen(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search title, category, or note...", color = mp.textSecondary) },
+            placeholder = {
+                Text(
+                    t("transaction.search_placeholder").takeUnless { it == "transaction.search_placeholder" }
+                        ?: "Search title, category, or note...",
+                    color = mp.textSecondary
+                )
+            },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = mp.primary) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
@@ -156,7 +170,11 @@ fun AllTransactionsScreen(
                 modifier = Modifier.padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("all" to "All", "expense" to "Expenses", "income" to "Income").forEach { (key, label) ->
+                listOf(
+                    "all" to (t("general.all").takeUnless { it == "general.all" } ?: "All"),
+                    "expense" to (t("summary.expenses").takeUnless { it == "summary.expenses" } ?: "Expenses"),
+                    "income" to (t("summary.income").takeUnless { it == "summary.income" } ?: "Income")
+                ).forEach { (key, label) ->
                     val active = filterType == key
                     Box(
                         modifier = Modifier

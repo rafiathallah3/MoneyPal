@@ -11,5 +11,7 @@ captures/
 *.aab
 *.keystore
 *.jks
+*.pem
+keystore.properties
 client_secret_*.json
 .DS_Store

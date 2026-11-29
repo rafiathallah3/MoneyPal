@@ -38,12 +38,29 @@
 		"privacy_sub": "阅读我们的隐私条款",
 		"select_currency": "选择货币",
 		"select_language": "选择语言",
-		"privacy_text": "我们尊重您的隐私。您的数据仅存储在您的设备上，绝不会与任何第三方共享。"
+		"privacy_text": "我们尊重您的隐私。您的数据仅存储在您的设备上，绝不会与任何第三方共享。",
+		"theme": "主题",
+		"theme_sub": "选择应用外观",
+		"theme_system": "跟随系统",
+		"theme_light": "浅色",
+		"theme_dark": "深色",
+		"reminder_time": "提醒时间",
+		"notification_time": "通知时间",
+		"setup_pin": "设置 PIN 码",
+		"verify_pin": "验证 PIN 码",
+		"setup_pin_desc": "请输入 4 位 PIN 码以锁定应用",
+		"verify_pin_desc": "请输入当前 PIN 码以关闭锁屏"
 	},
 	"general": {
 		"close": "关闭",
 		"version": "版本",
-		"developed_by": "由 Rafi 开发"
+		"developed_by": "由 Rafi 开发",
+		"all": "全部",
+		"add": "添加",
+		"ok": "确定",
+		"today": "今天",
+		"yesterday": "昨天",
+		"loading_ad": "正在加载广告..."
 	},
 	"restore": {
 		"invalid_file_title": "无效文件",
@@ -71,7 +88,8 @@
 		"restoring": "正在恢复...",
 		"restore_now": "立即恢复",
 		"restoring_images": "正在恢复图片: {{current}}/{{total}}",
-		"adding_transaction": "正在添加交易: {{current}}/{{total}}"
+		"adding_transaction": "正在添加交易: {{current}}/{{total}}",
+		"restore_from_drive": "从 Google Drive 恢复"
 	},
 	"export": {
 		"no_data_title": "无数据",
@@ -86,7 +104,8 @@
 			"7days": "最近 7 天",
 			"month": "上个月",
 			"all": "全部时间",
-			"custom": "自定义范围"
+			"custom": "自定义范围",
+			"30days": "30天"
 		},
 		"export_records": "导出记录",
 		"total_transactions": "交易总数",
@@ -122,7 +141,10 @@
 		"backup_desc": "这将把您所有的交易、自定义类别和图像保存到一个文件中。您稍后可以在“恢复”页面进行恢复。",
 		"export_file_location": "导出的文件将保存在您的下载文件夹中",
 		"backing_up": "正在备份...",
-		"backup_now": "立即备份"
+		"backup_now": "立即备份",
+		"last_drive_sync": "上次云端同步",
+		"not_synced_yet": "尚未同步",
+		"backup_to_drive": "备份到 Google Drive"
 	},
 	"monthly_balance_calendar": "月度收支日历",
 	"expense_analysis": "支出分析",
@@ -174,7 +196,8 @@
 		"default_expense_categories": "默认支出类别",
 		"default_income_categories": "默认收入类别",
 		"custom_categories": "自定义类别",
-		"no_custom_categories": "暂无自定义类别。"
+		"no_custom_categories": "暂无自定义类别。",
+		"no_custom_categories_hint": "还没有自定义分类。点击添加或 + 创建一个。"
 	},
 	"no_transactions_for_this_summary_mode": "该时间段内无交易记录。",
 	"tap_add_button_to_add_first_transaction": "点击 + 按钮添加您的第一笔交易",
@@ -306,5 +329,27 @@
 	"total_for_period": "期间总计",
 	"transactions_count_label": "{{count}} 笔交易",
 	"share_of_total": "占比",
-	"no_transactions_for_category": "该时间段内此类别暂无交易记录。"
+	"no_transactions_for_category": "该时间段内此类别暂无交易记录。",
+	"transaction": {
+		"delete_title": "删除交易",
+		"delete_message": "确定要删除这笔交易吗？",
+		"search_placeholder": "搜索标题、分类或备注..."
+	},
+	"analysis": {
+		"spending_breakdown": "支出明细",
+		"income_breakdown": "收入明细",
+		"daily_spending": "每日支出",
+		"daily_income": "每日收入",
+		"prediction": "预测",
+		"predicted_month_total": "预计本月总额",
+		"avg_short": "平均",
+		"tx_singular": "笔",
+		"tx_plural": "笔",
+		"newest": "最新",
+		"highest": "最高",
+		"of_income": "占收入",
+		"of_spending": "占支出",
+		"no_data_yet": "暂无数据",
+		"chart_inspect_hint": "点击或按住拖动图表查看数值"
+	}
 }

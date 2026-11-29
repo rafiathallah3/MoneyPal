@@ -159,10 +159,10 @@ fun ExportRecordScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            "all" to "All",
-                            "7days" to "7 Days",
-                            "month" to "Month",
-                            "30days" to "30 Days"
+                            "all" to (t("export.quick_range.all").takeUnless { it == "export.quick_range.all" } ?: "All"),
+                            "7days" to (t("export.quick_range.7days").takeUnless { it == "export.quick_range.7days" } ?: "7 Days"),
+                            "month" to (t("export.quick_range.month").takeUnless { it == "export.quick_range.month" } ?: "Month"),
+                            "30days" to (t("export.quick_range.30days").takeUnless { it == "export.quick_range.30days" } ?: "30 Days")
                         ).forEach { (key, label) ->
                             val active = rangeKey == key
                             Box(

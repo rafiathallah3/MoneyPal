@@ -49,24 +49,29 @@ fun BalanceCalendar(
     selectedDay: Int?,
     onDayClick: (Int) -> Unit,
     currencySymbol: String,
+    weekdayLabels: List<String>? = null,
     modifier: Modifier = Modifier,
 ) {
     val extendedColors = LocalMoneyPalColors.current
     val today = remember { LocalDate.now() }
     val isCurrentMonth = today.year == yearMonth.year && today.monthValue == yearMonth.monthValue
 
-    val weekdayHeaders = remember {
-        val locale = Locale.getDefault()
-        val orderedDays = listOf(
-            DayOfWeek.SUNDAY,
-            DayOfWeek.MONDAY,
-            DayOfWeek.TUESDAY,
-            DayOfWeek.WEDNESDAY,
-            DayOfWeek.THURSDAY,
-            DayOfWeek.FRIDAY,
-            DayOfWeek.SATURDAY,
-        )
-        orderedDays.map { it.getDisplayName(TextStyle.SHORT, locale) }
+    val weekdayHeaders = remember(weekdayLabels) {
+        if (weekdayLabels != null && weekdayLabels.size == 7) {
+            weekdayLabels
+        } else {
+            val locale = Locale.getDefault()
+            val orderedDays = listOf(
+                DayOfWeek.SUNDAY,
+                DayOfWeek.MONDAY,
+                DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY,
+                DayOfWeek.FRIDAY,
+                DayOfWeek.SATURDAY,
+            )
+            orderedDays.map { it.getDisplayName(TextStyle.SHORT, locale) }
+        }
     }
 
     val calendarCells = remember(yearMonth) {

@@ -38,12 +38,29 @@
 		"privacy_sub": "当社のプライバシー条項をお読みください",
 		"select_currency": "通貨を選択",
 		"select_language": "言語を選択",
-		"privacy_text": "私たちはあなたのプライバシーを尊重します。あなたのデータはあなたのデバイスにのみ保存され、第三者と共有されることはありません。"
+		"privacy_text": "私たちはあなたのプライバシーを尊重します。あなたのデータはあなたのデバイスにのみ保存され、第三者と共有されることはありません。",
+		"theme": "テーマ",
+		"theme_sub": "アプリの外観を選択",
+		"theme_system": "システム設定に従う",
+		"theme_light": "ライト",
+		"theme_dark": "ダーク",
+		"reminder_time": "リマインダー時刻",
+		"notification_time": "通知時刻",
+		"setup_pin": "PINを設定",
+		"verify_pin": "PINを確認",
+		"setup_pin_desc": "アプリをロックする4桁のPINを入力してください",
+		"verify_pin_desc": "ロック画面を無効にするには現在のPINを入力してください"
 	},
 	"general": {
 		"close": "閉じる",
 		"version": "バージョン",
-		"developed_by": "ラフィによって開発された"
+		"developed_by": "ラフィによって開発された",
+		"all": "すべて",
+		"add": "追加",
+		"ok": "OK",
+		"today": "今日",
+		"yesterday": "昨日",
+		"loading_ad": "広告を読み込み中..."
 	},
 	"restore": {
 		"invalid_file_title": "無効なファイル",
@@ -71,7 +88,8 @@
 		"restoring": "復元中...",
 		"restore_now": "今すぐ復元",
 		"restoring_images": "画像を復元中: {{current}}/{{total}}",
-		"adding_transaction": "取引を追加中: {{current}}/{{total}}"
+		"adding_transaction": "取引を追加中: {{current}}/{{total}}",
+		"restore_from_drive": "Google ドライブから復元"
 	},
 	"export": {
 		"no_data_title": "データがありません",
@@ -86,7 +104,8 @@
 			"7days": "過去7日間",
 			"month": "先月",
 			"all": "全期間",
-			"custom": "カスタム範囲"
+			"custom": "カスタム範囲",
+			"30days": "30日間"
 		},
 		"export_records": "レコードをエクスポート",
 		"total_transactions": "合計取引数",
@@ -122,7 +141,10 @@
 		"backup_desc": "これにより、すべての取引、カスタムカテゴリ、および画像が単一のファイルに保存されます。後で復元ページから復元できます。",
 		"export_file_location": "エクスポートファイルはダウンロードフォルダにあります",
 		"backing_up": "バックアップ中...",
-		"backup_now": "今すぐバックアップ"
+		"backup_now": "今すぐバックアップ",
+		"last_drive_sync": "最終ドライブ同期",
+		"not_synced_yet": "未同期",
+		"backup_to_drive": "Google ドライブにバックアップ"
 	},
 	"monthly_balance_calendar": "月間残高カレンダー",
 	"expense_analysis": "支出分析",
@@ -174,7 +196,8 @@
 		"default_expense_categories": "デフォルトの経費カテゴリ",
 		"default_income_categories": "デフォルトの収入カテゴリ",
 		"custom_categories": "カスタムカテゴリ",
-		"no_custom_categories": "まだカスタムカテゴリはありません。"
+		"no_custom_categories": "まだカスタムカテゴリはありません。",
+		"no_custom_categories_hint": "カスタムカテゴリがまだありません。「追加」または「+」をタップして作成します。"
 	},
 	"no_transactions_for_this_summary_mode": "この期間の取引はありません。",
 	"tap_add_button_to_add_first_transaction": "「+」ボタンをタップして最初の取引を追加してください",
@@ -306,5 +329,27 @@
 	"total_for_period": "期間合計",
 	"transactions_count_label": "{{count}} 件の取引",
 	"share_of_total": "割合",
-	"no_transactions_for_category": "この期間のこのカテゴリの取引はありません。"
+	"no_transactions_for_category": "この期間のこのカテゴリの取引はありません。",
+	"transaction": {
+		"delete_title": "取引を削除",
+		"delete_message": "この取引を削除してもよろしいですか？",
+		"search_placeholder": "タイトル、カテゴリ、メモを検索..."
+	},
+	"analysis": {
+		"spending_breakdown": "支出の内訳",
+		"income_breakdown": "収入の内訳",
+		"daily_spending": "日別支出",
+		"daily_income": "日別収入",
+		"prediction": "予測",
+		"predicted_month_total": "今月の予測合計",
+		"avg_short": "平均",
+		"tx_singular": "件",
+		"tx_plural": "件",
+		"newest": "新しい順",
+		"highest": "金額が高い順",
+		"of_income": "（収入比）",
+		"of_spending": "（支出比）",
+		"no_data_yet": "データがまだありません",
+		"chart_inspect_hint": "グラフをタップまたは長押しドラッグして詳細を確認"
+	}
 }

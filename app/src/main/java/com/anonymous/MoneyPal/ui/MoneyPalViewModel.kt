@@ -37,22 +37,25 @@ class MoneyPalViewModel(application: Application) : AndroidViewModel(application
     private val repository = app.repository
     private val localizationManager = app.localizationManager
 
+    private val _isMigrationComplete = MutableStateFlow(false)
     private val _isSyncing = MutableStateFlow(false)
     private val _statusMessage = MutableStateFlow<String?>(null)
     private val _pendingRestoreBackup = MutableStateFlow<MoneyPalBackup?>(null)
 
     private data class LocalSyncState(
+        val isMigrationComplete: Boolean,
         val isSyncing: Boolean,
         val statusMessage: String?,
         val pendingRestoreBackup: MoneyPalBackup?,
     )
 
     private val localSyncState = combine(
+        _isMigrationComplete,
         _isSyncing,
         _statusMessage,
         _pendingRestoreBackup,
-    ) { syncing, status, pending ->
-        LocalSyncState(syncing, status, pending)
+    ) { migrated, syncing, status, pending ->
+        LocalSyncState(migrated, syncing, status, pending)
     }
 
     val uiState: StateFlow<MoneyPalUiState> = combine(
@@ -63,7 +66,7 @@ class MoneyPalViewModel(application: Application) : AndroidViewModel(application
         localSyncState,
     ) { transactions, categories, budgets, settings, sync ->
         MoneyPalUiState(
-            isSettingsLoaded = true,
+            isSettingsLoaded = sync.isMigrationComplete,
             transactions = transactions,
             customCategories = categories,
             budgets = budgets,
@@ -83,6 +86,11 @@ class MoneyPalViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
+            try {
+                repository.migrateLegacyV1DataIfNeeded()
+            } finally {
+                _isMigrationComplete.value = true
+            }
             repository.processRecurringTransactions()
         }
     }

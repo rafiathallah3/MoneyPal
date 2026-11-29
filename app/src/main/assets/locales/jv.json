@@ -38,12 +38,29 @@
 		"privacy_sub": "Waca katemtuan privasi kita",
 		"select_currency": "Pilih Mata Uang",
 		"select_language": "Pilih Basa",
-		"privacy_text": "Kita ngurmati privasi sampeyan. Data sampeyan disimpen mung ing piranti sampeyan lan ora tau dituduhake karo pihak katelu."
+		"privacy_text": "Kita ngurmati privasi sampeyan. Data sampeyan disimpen mung ing piranti sampeyan lan ora tau dituduhake karo pihak katelu.",
+		"theme": "Tema",
+		"theme_sub": "Pilih tampilan aplikasi",
+		"theme_system": "Melu Sistem",
+		"theme_light": "Padhang",
+		"theme_dark": "Peteng",
+		"reminder_time": "Wektu Pangeling",
+		"notification_time": "Wektu Notifikasi",
+		"setup_pin": "Gawe PIN",
+		"verify_pin": "Verifikasi PIN",
+		"setup_pin_desc": "Lebokake 4 digit PIN kanggo ngunci aplikasi",
+		"verify_pin_desc": "Lebokake PIN saiki kanggo mateni kunci layar"
 	},
 	"general": {
 		"close": "Tutup",
 		"version": "Versi",
-		"developed_by": "Dikembangake dening Rafi"
+		"developed_by": "Dikembangake dening Rafi",
+		"all": "Kabeh",
+		"add": "Tambah",
+		"ok": "OK",
+		"today": "Dina Iki",
+		"yesterday": "Wingi",
+		"loading_ad": "Ngundhuh iklan..."
 	},
 	"restore": {
 		"invalid_file_title": "File Ora Valid",
@@ -71,7 +88,8 @@
 		"restoring": "Mbalekake...",
 		"restore_now": "Balekake Saiki",
 		"restoring_images": "Mbalekake gambar: {{current}}/{{total}}",
-		"adding_transaction": "Nambahake transaksi: {{current}}/{{total}}"
+		"adding_transaction": "Nambahake transaksi: {{current}}/{{total}}",
+		"restore_from_drive": "Balekake saka Google Drive"
 	},
 	"export": {
 		"no_data_title": "Ora Ana Data",
@@ -86,7 +104,8 @@
 			"7days": "7 Dina Terakhir",
 			"month": "Wulan Iki",
 			"all": "Kabeh Wektu",
-			"custom": "Rentang Khusus"
+			"custom": "Rentang Khusus",
+			"30days": "30 Dina"
 		},
 		"export_records": "Ekspor Cathetan",
 		"total_transactions": "Total Transaksi",
@@ -122,7 +141,10 @@
 		"backup_desc": "Iki bakal nyimpen kabeh transaksi, kategori khusus, lan gambar sampeyan dadi siji file. Sampeyan bisa mbalekake mengko saka kaca Pamulihan.",
 		"export_file_location": "File ekspor bakal ana ing folder Unduhan sampeyan",
 		"backing_up": "Nggawe Cadangan...",
-		"backup_now": "Gawe Cadangan Saiki"
+		"backup_now": "Gawe Cadangan Saiki",
+		"last_drive_sync": "Sinkronisasi Drive Pungkasan",
+		"not_synced_yet": "Durung disinkronake",
+		"backup_to_drive": "Cadhangake menyang Google Drive"
 	},
 	"monthly_balance_calendar": "Kalender Saldo Wulanan",
 	"expense_analysis": "Analisis Pengeluaran",
@@ -174,7 +196,8 @@
 		"default_expense_categories": "Kategori Pengeluaran Standar",
 		"default_income_categories": "Kategori Pemasukan Standar",
 		"custom_categories": "Kategori Khusus",
-		"no_custom_categories": "Ora ana kategori khusus."
+		"no_custom_categories": "Ora ana kategori khusus.",
+		"no_custom_categories_hint": "Durung ana kategori kustom. Tutul Tambah utawa + kanggo nggawe."
 	},
 	"no_transactions_for_this_summary_mode": "Ora ana transaksi kanggo periode iki.",
 	"tap_add_button_to_add_first_transaction": "Ketuk tombol + kanggo nambah transaksi pisanan sampeyan",
@@ -306,5 +329,27 @@
 	"total_for_period": "Total Periode",
 	"transactions_count_label": "{{count}} transaksi",
 	"share_of_total": "Porsi saka Total",
-	"no_transactions_for_category": "Ora ana transaksi kanggo kategori iki ing periode iki."
+	"no_transactions_for_category": "Ora ana transaksi kanggo kategori iki ing periode iki.",
+	"transaction": {
+		"delete_title": "Busek Transaksi",
+		"delete_message": "Apa sampeyan yakin arep mbusek transaksi iki?",
+		"search_placeholder": "Goleki judhul, kategori, utawa cathetan..."
+	},
+	"analysis": {
+		"spending_breakdown": "Rincian Pengeluaran",
+		"income_breakdown": "Rincian Pemasukan",
+		"daily_spending": "Pengeluaran Saben Dina",
+		"daily_income": "Pemasukan Saben Dina",
+		"prediction": "Prediksi",
+		"predicted_month_total": "Prediksi total sasi iki",
+		"avg_short": "Rata-rata",
+		"tx_singular": "transaksi",
+		"tx_plural": "transaksi",
+		"newest": "Anyar",
+		"highest": "Paling Dhuwur",
+		"of_income": "saka pemasukan",
+		"of_spending": "saka pengeluaran",
+		"no_data_yet": "Durung ana data",
+		"chart_inspect_hint": "Tutul utawa tahan & geser grafik kanggo ndeleng nilai"
+	}
 }

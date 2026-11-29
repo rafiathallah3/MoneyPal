@@ -19,8 +19,11 @@ case "${1:-build}" in
   release)
     ./gradlew assembleRelease --console=plain
     ;;
+  bundle)
+    ./gradlew bundleRelease --console=plain
+    ;;
   *)
-    echo "Usage: ./dev.sh [build|test|run|release]"
+    echo "Usage: ./dev.sh [build|test|run|release|bundle]"
     exit 1
     ;;
 esac

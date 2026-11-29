@@ -127,7 +127,7 @@ fun CategoriesScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Add",
+                                    text = t("general.add").takeUnless { it == "general.add" } ?: "Add",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = mp.primary
@@ -139,7 +139,8 @@ fun CategoriesScreen(
 
                         if (customCategories.isEmpty()) {
                             Text(
-                                text = "No custom categories yet. Tap Add or + to create one.",
+                                text = t("categories.no_custom_categories_hint").takeUnless { it == "categories.no_custom_categories_hint" }
+                                    ?: "No custom categories yet. Tap Add or + to create one.",
                                 fontSize = 14.sp,
                                 color = mp.textSecondary,
                                 modifier = Modifier.padding(vertical = 8.dp)
@@ -207,17 +208,27 @@ fun CategoriesScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(t("categories.delete_title").takeUnless { it == "categories.delete_title" } ?: "Delete Category") },
-            text = { Text("Delete \"${cat.name}\"?") },
+            text = {
+                Text(
+                    "${t("categories.delete_message").takeUnless { it == "categories.delete_message" } ?: "Are you sure?"} (${cat.name})"
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteCategory(cat.id)
                     pendingDelete = null
                 }) {
-                    Text("Delete", color = mp.expense, fontWeight = FontWeight.Bold)
+                    Text(
+                        t("categories.delete").takeUnless { it == "categories.delete" } ?: "Delete",
+                        color = mp.expense,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(t("categories.cancel").takeUnless { it == "categories.cancel" } ?: "Cancel")
+                }
             }
         )
     }
@@ -267,8 +278,8 @@ private fun CustomCategoryRow(
                     .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = if (isIncome) (t("income").takeUnless { it == "income" } ?: "Income")
-                    else (t("expenses").takeUnless { it == "expenses" } ?: "Expense"),
+                    text = if (isIncome) (t("add_transaction.income").takeUnless { it == "add_transaction.income" } ?: "Income")
+                    else (t("add_transaction.expense").takeUnless { it == "add_transaction.expense" } ?: "Expense"),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = tagColor
@@ -386,7 +397,11 @@ private fun CategoryEditDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (initial != null) "Edit Category" else "Add Category",
+                text = if (initial != null) {
+                    t("categories.edit_category").takeUnless { it == "categories.edit_category" } ?: "Edit Category"
+                } else {
+                    t("categories.add_category").takeUnless { it == "categories.add_category" } ?: "Add Category"
+                },
                 fontWeight = FontWeight.Bold,
                 color = mp.primary
             )
@@ -396,14 +411,18 @@ private fun CategoryEditDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 35) name = it },
-                    label = { Text("Category Name") },
+                    label = {
+                        Text(t("categories.name_placeholder").takeUnless { it == "categories.name_placeholder" } ?: "Name")
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = icon,
                     onValueChange = { icon = it },
-                    label = { Text("Emoji Icon (e.g. ☕)") },
+                    label = {
+                        Text(t("categories.icon_placeholder").takeUnless { it == "categories.icon_placeholder" } ?: "Icon (emoji)")
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -411,7 +430,10 @@ private fun CategoryEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("expense" to "Expense", "income" to "Income").forEach { (key, label) ->
+                    listOf(
+                        "expense" to (t("add_transaction.expense").takeUnless { it == "add_transaction.expense" } ?: "Expense"),
+                        "income" to (t("add_transaction.income").takeUnless { it == "add_transaction.income" } ?: "Income")
+                    ).forEach { (key, label) ->
                         val active = type == key
                         Box(
                             modifier = Modifier
@@ -487,7 +509,9 @@ private fun CategoryEditDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) {
+                Text(t("categories.cancel").takeUnless { it == "categories.cancel" } ?: "Cancel")
+            }
         }
     )
 }

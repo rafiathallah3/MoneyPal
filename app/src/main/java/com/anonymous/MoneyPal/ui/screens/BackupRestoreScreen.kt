@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anonymous.MoneyPal.data.LocalizationManager
 import com.anonymous.MoneyPal.data.local.UserSettings
 import com.anonymous.MoneyPal.ui.components.MoneyPalSideHeader
 import com.anonymous.MoneyPal.ui.theme.BackupGreen
@@ -77,11 +78,15 @@ fun BackupRestoreScreen(
     val mp = LocalMoneyPalColors.current
     var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
-    val lastSyncText = remember(settings.lastDriveSyncMillis) {
-        if (settings.lastDriveSyncMillis <= 0L) "Not synced yet"
+    val appLocale = remember(settings.languageCode) {
+        LocalizationManager.localeForLanguage(settings.languageCode)
+    }
+    val notSyncedLabel = t("backup.not_synced_yet").takeUnless { it == "backup.not_synced_yet" } ?: "Not synced yet"
+    val lastSyncText = remember(settings.lastDriveSyncMillis, appLocale, notSyncedLabel) {
+        if (settings.lastDriveSyncMillis <= 0L) notSyncedLabel
         else Instant.ofEpochMilli(settings.lastDriveSyncMillis)
             .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("MMM dd, yyyy • HH:mm"))
+            .format(DateTimeFormatter.ofPattern("MMM dd, yyyy • HH:mm", appLocale))
     }
 
     Column(
@@ -196,7 +201,7 @@ fun BackupRestoreScreen(
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = "Last Drive Sync: $lastSyncText",
+                                text = "${t("backup.last_drive_sync").takeUnless { it == "backup.last_drive_sync" } ?: "Last Drive Sync"}: $lastSyncText",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = mp.primary
@@ -218,7 +223,7 @@ fun BackupRestoreScreen(
                                 Icon(Icons.Rounded.CloudUpload, contentDescription = null, tint = Color.White)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Backup to Google Drive",
+                                    text = t("backup.backup_to_drive").takeUnless { it == "backup.backup_to_drive" } ?: "Backup to Google Drive",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -306,7 +311,7 @@ fun BackupRestoreScreen(
                                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = Color.White)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Restore from Google Drive",
+                                    text = t("restore.restore_from_drive").takeUnless { it == "restore.restore_from_drive" } ?: "Restore from Google Drive",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -363,7 +368,7 @@ fun BackupRestoreScreen(
                                         onClick = onDismissPendingRestore,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Cancel")
+                                        Text(t("Cancel").takeUnless { it == "Cancel" } ?: "Cancel")
                                     }
                                     Button(
                                         onClick = onConfirmPendingRestore,

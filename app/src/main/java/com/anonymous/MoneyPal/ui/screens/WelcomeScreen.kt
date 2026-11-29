@@ -101,8 +101,11 @@ fun WelcomeScreen(
                     }
                 }
             }
+            val stepTemplate = t("welcome.step").takeUnless { it == "welcome.step" } ?: "Step {{step}} of {{total}}"
             Text(
-                text = "Step ${currentStep + 1} of 3",
+                text = stepTemplate
+                    .replace("{{step}}", "${currentStep + 1}")
+                    .replace("{{total}}", "3"),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = mp.textSecondary,
@@ -405,7 +408,7 @@ fun WelcomeScreen(
     if (showTimeDialog) {
         AlertDialog(
             onDismissRequest = { showTimeDialog = false },
-            title = { Text("Reminder Time") },
+            title = { Text(t("preferences.reminder_time").takeUnless { it == "preferences.reminder_time" } ?: "Reminder Time") },
             text = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -426,7 +429,9 @@ fun WelcomeScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showTimeDialog = false }) { Text("OK") }
+                TextButton(onClick = { showTimeDialog = false }) {
+                    Text(t("general.ok").takeUnless { it == "general.ok" } ?: "OK")
+                }
             }
         )
     }

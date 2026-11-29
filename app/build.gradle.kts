@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,18 +8,43 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(propKey: String, envKey: String): String? {
+    val value = (keystoreProperties.getProperty(propKey) ?: System.getenv(envKey))?.trim()
+    return value?.takeIf { it.isNotEmpty() && !it.startsWith("CHANGE_ME") }
+}
+
 android {
     namespace = "com.anonymous.MoneyPal"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.anonymous.MoneyPal"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 18
-        versionName = "2.0.0"
+        targetSdk = 36
+        versionCode = 19
+        versionName = "2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = signingProp("storeFile", "KEYSTORE_FILE") ?: "my-upload-key.keystore"
+            val resolvedStoreFile = rootProject.file(storePath)
+            if (resolvedStoreFile.exists()) {
+                storeFile = resolvedStoreFile
+            }
+            storePassword = signingProp("storePassword", "KEYSTORE_PASSWORD")
+            keyAlias = signingProp("keyAlias", "KEY_ALIAS")
+            keyPassword = signingProp("keyPassword", "KEY_PASSWORD")
+        }
     }
 
     buildTypes {
@@ -26,6 +53,10 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            val relSigning = signingConfigs.getByName("release")
+            if (relSigning.storeFile != null && !relSigning.storePassword.isNullOrBlank()) {
+                signingConfig = relSigning
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -1,14 +1,20 @@
 package com.anonymous.MoneyPal.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -51,6 +58,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,9 +68,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.anonymous.MoneyPal.data.DefaultCategories
+import com.anonymous.MoneyPal.data.LocalizationManager
 import com.anonymous.MoneyPal.data.local.BudgetEntity
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.TransactionEntity
@@ -103,6 +114,7 @@ import kotlin.math.abs
 @Composable
 fun AddTransactionSheet(
     initialTransaction: TransactionEntity?,
+    defaultDate: LocalDate = LocalDate.now(),
     transactions: List<TransactionEntity>,
     budgets: List<BudgetEntity>,
     customCategories: List<CategoryEntity>,
@@ -154,11 +166,11 @@ fun AddTransactionSheet(
     var selectedCategoryId by remember(initialTransaction) {
         mutableStateOf(initialTransaction?.category ?: "")
     }
-    var selectedDate by remember(initialTransaction) {
+    var selectedDate by remember(initialTransaction, defaultDate) {
         mutableStateOf(
             runCatching {
                 initialTransaction?.date?.take(10)?.let { LocalDate.parse(it) }
-            }.getOrNull() ?: today
+            }.getOrNull() ?: defaultDate
         )
     }
     var imageUri by remember(initialTransaction) {
@@ -222,7 +234,12 @@ fun AddTransactionSheet(
         rem
     }
 
-    val fullDateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault()) }
+    val appLocale = remember(settings.languageCode) {
+        LocalizationManager.localeForLanguage(settings.languageCode)
+    }
+    val fullDateFormatter = remember(appLocale) {
+        DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", appLocale)
+    }
     val bodyBg = if (mp.isDark) mp.bar.copy(alpha = 0.35f) else Color(0xFFF2F4F7)
     val fieldBorderColor = if (mp.isDark) mp.divider else Color(0xFFD0D7DE)
     val placeholderColor = if (mp.isDark) mp.textSecondary else Color(0xFF5A6577)
@@ -482,7 +499,7 @@ fun AddTransactionSheet(
                                 }
                             } else {
                                 Text(
-                                    text = tr("add_transaction.select_category", "Select a category"),
+                                    text = tr("add_transaction.category_placeholder", "Select a category"),
                                     fontSize = 15.sp,
                                     color = mp.textSecondary
                                 )
@@ -527,7 +544,7 @@ fun AddTransactionSheet(
                 // 6. Subscription & Recurring
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = tr("add_transaction.subscription_recurring", "Subscription & Recurring"),
+                        text = tr("add_transaction.recurring_section_title", "Subscription & Recurring"),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = mp.text
@@ -872,7 +889,7 @@ fun AddTransactionSheet(
                 selectedCategoryId = selectedCategoryId,
                 languageCode = settings.languageCode,
                 customCategories = customCategories,
-                title = tr("add_transaction.select_category", "Select a category"),
+                title = tr("category_picker.select_category", "Select Category"),
                 onDismiss = { showCategoryPicker = false },
                 onSelect = { cat ->
                     selectedCategoryId = cat.id
@@ -888,6 +905,8 @@ fun AddTransactionSheet(
             initialValue = amountText,
             currencySymbol = settings.currencySymbol,
             title = tr("add_transaction.amount_label", "Amount"),
+            clearLabel = tr("calculator.clear", "Clear"),
+            confirmLabel = tr("calculator.confirm", "Confirm"),
             onDismiss = { showCalculator = false },
             onConfirm = { result ->
                 amountText = result
@@ -999,8 +1018,10 @@ fun AddTransactionSheet(
 }
 
 /**
- * 2-column Category Picker full-screen overlay matching old MoneyPal's CategoryPicker.tsx.
+ * 2-column animated Category Picker bottom sheet (~80% of screen height)
+ * with dimmed scrim, drag-handle swipe-to-dismiss, and spring press-scale cards.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryPickerOverlay(
     categories: List<CategoryEntity>,
@@ -1012,19 +1033,44 @@ private fun CategoryPickerOverlay(
     onSelect: (CategoryEntity) -> Unit
 ) {
     val mp = LocalMoneyPalColors.current
-    BackHandler(enabled = true) { onDismiss() }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.80f
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(mp.backgroundBrush)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = mp.card,
+        scrimColor = Color.Black.copy(alpha = 0.48f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(mp.divider)
+                )
+            }
+        }
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(sheetHeight)
+                .background(mp.backgroundBrush)
+                .navigationBarsPadding()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .background(mp.card.copy(alpha = 0.96f))
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1050,12 +1096,14 @@ private fun CategoryPickerOverlay(
                     )
                 }
             }
+            HorizontalDivider(color = mp.divider.copy(alpha = 0.7f))
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -1067,6 +1115,16 @@ private fun CategoryPickerOverlay(
                         languageCode,
                         customCategories
                     ).ifBlank { cat.name }
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val cardScale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.95f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.55f,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "catCardScale"
+                    )
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -1075,11 +1133,16 @@ private fun CategoryPickerOverlay(
                             width = if (isSelected) 2.dp else 1.dp,
                             color = if (isSelected) mp.primary else mp.divider.copy(alpha = 0.6f)
                         ),
-                        shadowElevation = 2.dp,
+                        shadowElevation = if (isSelected) 4.dp else 2.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .scale(cardScale)
                             .clip(RoundedCornerShape(18.dp))
-                            .clickable { onSelect(cat) }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelect(cat) }
+                            )
                     ) {
                         Column(
                             modifier = Modifier
@@ -1137,3 +1200,4 @@ private fun CategoryPickerOverlay(
             }
         }
     }
+}

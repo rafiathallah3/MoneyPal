@@ -1,6 +1,8 @@
 package com.anonymous.MoneyPal.data.local
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -22,6 +24,9 @@ interface TransactionDao {
 
     @Upsert
     suspend fun upsertAll(transactions: List<TransactionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoreAll(transactions: List<TransactionEntity>)
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -52,6 +57,9 @@ interface CategoryDao {
     @Upsert
     suspend fun upsertAll(categories: List<CategoryEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoreAll(categories: List<CategoryEntity>)
+
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -80,6 +88,9 @@ interface BudgetDao {
 
     @Upsert
     suspend fun upsertAll(budgets: List<BudgetEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoreAll(budgets: List<BudgetEntity>)
 
     @Query("DELETE FROM budgets WHERE monthKey = :monthKey AND categoryId = :categoryId AND isDefault = :isDefault")
     suspend fun delete(monthKey: String, categoryId: String, isDefault: Boolean)

@@ -309,6 +309,8 @@ fun SpendingOverTimeLineChart(
     predictionColor: Color = Color(0xFFFF9800),
     actualLabel: String = "Actual",
     predictionLabel: String = "Prediction",
+    noDataLabel: String = "No data yet",
+    inspectHintLabel: String = "Tap or hold & drag on chart to inspect values",
     tooltipTitles: List<String> = labels,
     formatValue: (Double) -> String = { formatCompactAxisValue(it) },
     modifier: Modifier = Modifier
@@ -367,7 +369,7 @@ fun SpendingOverTimeLineChart(
                     .height(150.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No data yet", color = labelColor, fontSize = 14.sp)
+                Text(noDataLabel, color = labelColor, fontSize = 14.sp)
             }
             return@Column
         }
@@ -445,7 +447,7 @@ fun SpendingOverTimeLineChart(
                 }
             } else {
                 Text(
-                    text = "Tap or hold & drag on chart to inspect values",
+                    text = inspectHintLabel,
                     fontSize = 11.sp,
                     color = labelColor
                 )

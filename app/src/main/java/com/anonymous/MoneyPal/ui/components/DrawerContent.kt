@@ -207,7 +207,7 @@ fun MoneyPalDrawerContent(
                 iconBg = Color(0xFFE0F7FA),
                 iconTint = Color(0xFF00BCD4),
                 label = t("drawer.support").ifBlank { "Support" },
-                subtitle = if (!isSupportAdReady) "Loading ad..." else null,
+                subtitle = if (!isSupportAdReady) (t("general.loading_ad").takeUnless { it == "general.loading_ad" } ?: "Loading ad...") else null,
                 onClick = onSupportAd
             )
 

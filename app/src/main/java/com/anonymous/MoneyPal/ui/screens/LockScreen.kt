@@ -215,8 +215,9 @@ fun LockScreen(
                 }
                 if (failedAttempts >= 3 && pinHint.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
+                    val hintTemplate = t("lockscreen.hint").takeUnless { it == "lockscreen.hint" } ?: "Hint: {{hint}}"
                     Text(
-                        text = "Hint: $pinHint",
+                        text = hintTemplate.replace("{{hint}}", pinHint),
                         color = Color.White.copy(alpha = 0.92f),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium

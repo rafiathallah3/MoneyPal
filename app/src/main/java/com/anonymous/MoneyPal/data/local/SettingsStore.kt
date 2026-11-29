@@ -80,6 +80,7 @@ class SettingsStore(context: Context) {
         val HAS_LAUNCHED = booleanPreferencesKey("has_launched")
         val PIN = stringPreferencesKey("app_pin")
         val PIN_HINT = stringPreferencesKey("app_pin_hint")
+        val LEGACY_V1_MIGRATED = booleanPreferencesKey("legacy_v1_migrated")
     }
 
     val settings: Flow<UserSettings> = dataStore.data.map { prefs ->
@@ -139,5 +140,13 @@ class SettingsStore(context: Context) {
             it[Keys.PIN] = ""
             it[Keys.PIN_HINT] = ""
         }
+    }
+
+    suspend fun isLegacyV1Migrated(): Boolean {
+        return dataStore.data.first()[Keys.LEGACY_V1_MIGRATED] ?: false
+    }
+
+    suspend fun setLegacyV1Migrated(migrated: Boolean) {
+        dataStore.edit { it[Keys.LEGACY_V1_MIGRATED] = migrated }
     }
 }

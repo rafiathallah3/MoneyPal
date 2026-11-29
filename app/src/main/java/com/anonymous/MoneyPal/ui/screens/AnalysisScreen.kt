@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anonymous.MoneyPal.data.LocalizationManager
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
@@ -106,7 +107,16 @@ fun AnalysisScreen(
         MoneyPalAnalytics.filterByPeriod(transactions, summaryMode, selectedDate)
     }
 
+    fun tr(key: String, fallback: String): String = t(key).takeUnless { it == key } ?: fallback
+
+    val appLocale = remember(settings.languageCode) {
+        LocalizationManager.localeForLanguage(settings.languageCode)
+    }
+
     val slices = remember(periodTransactions, transactionType, customCategories, settings) {
+        val avgWord = tr("analysis.avg_short", "Avg")
+        val txSingle = tr("analysis.tx_singular", "tx")
+        val txPlural = tr("analysis.tx_plural", "txs")
         MoneyPalAnalytics.categoryBreakdown(
             transactions = periodTransactions,
             type = transactionType,
@@ -115,7 +125,7 @@ fun AnalysisScreen(
         ).map { slice ->
             val avg = if (slice.count > 0) slice.amount / slice.count else 0.0
             val avgFormatted = MoneyPalAnalytics.formatCurrency(avg, settings.currencySymbol)
-            val txCountLabel = if (slice.count == 1) "1 tx" else "${slice.count} txs"
+            val txCountLabel = if (slice.count == 1) "1 $txSingle" else "${slice.count} $txPlural"
             DonutSliceUi(
                 id = slice.categoryId,
                 label = slice.name,
@@ -123,7 +133,7 @@ fun AnalysisScreen(
                 colorHex = slice.colorHex,
                 amountText = MoneyPalAnalytics.formatCurrency(slice.amount, settings.currencySymbol),
                 percentage = slice.percentage,
-                averageText = "Avg: $avgFormatted • $txCountLabel",
+                averageText = "$avgWord: $avgFormatted • $txCountLabel",
                 count = slice.count
             )
         }
@@ -134,10 +144,14 @@ fun AnalysisScreen(
     }
 
     // Spending Over Time (in Days / Months) + Prediction Chart (matching main:analysis.tsx)
-    val lineSeries = remember(transactions, summaryMode, selectedDate, transactionType) {
+    val lineSeries = remember(transactions, summaryMode, selectedDate, transactionType, appLocale, settings.languageCode) {
         val today = LocalDate.now()
         val isExpense = transactionType == "expense"
-        val noun = if (isExpense) "Spending" else "Income"
+        val overTimeTitle = if (isExpense) {
+            tr("spending_over_time", "Spending Over Time")
+        } else {
+            tr("income_over_time", "Income Over Time")
+        }
 
         when (summaryMode) {
             SummaryMode.MONTH -> {
@@ -158,7 +172,7 @@ fun AnalysisScreen(
                 }
 
                 val labels = (1..daysInMonth).map { it.toString() }
-                val dayTitleFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+                val dayTitleFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", appLocale)
                 val tooltipTitles = (1..daysInMonth).map { day -> ym.atDay(day).format(dayTitleFmt) }
                 val actualList = dailyTotals.toList()
 
@@ -178,7 +192,7 @@ fun AnalysisScreen(
                 }
 
                 LineSeriesModel(
-                    title = "$noun over Time (in Days)",
+                    title = overTimeTitle,
                     labels = labels,
                     tooltipTitles = tooltipTitles,
                     actualData = actualList,
@@ -191,7 +205,7 @@ fun AnalysisScreen(
             SummaryMode.YEAR -> {
                 val points = MoneyPalAnalytics.trendSeries(transactions, SummaryMode.YEAR, selectedDate)
                 LineSeriesModel(
-                    title = "$noun over Time (Months)",
+                    title = "$overTimeTitle (${tr("summary.Month", "Month")})",
                     labels = points.map { it.label },
                     tooltipTitles = points.map { "${it.label} ${selectedDate.year}" },
                     actualData = points.map { if (isExpense) it.expense else it.income },
@@ -204,7 +218,7 @@ fun AnalysisScreen(
             else -> {
                 val points = MoneyPalAnalytics.trendSeries(transactions, SummaryMode.ALL, selectedDate)
                 LineSeriesModel(
-                    title = "$noun over Time (12 Months)",
+                    title = "$overTimeTitle (${tr("last_12_months", "Last 12 Months")})",
                     labels = points.map { it.label },
                     tooltipTitles = points.map { it.label },
                     actualData = points.map { if (isExpense) it.expense else it.income },
@@ -231,9 +245,9 @@ fun AnalysisScreen(
         map.mapValues { (day, pair) -> CalendarDayData(day, pair.first, pair.second) }
     }
 
-    val periodLabel = remember(selectedDate, summaryMode) {
+    val periodLabel = remember(selectedDate, summaryMode, appLocale, settings.languageCode) {
         when (summaryMode) {
-            SummaryMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+            SummaryMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", appLocale))
             SummaryMode.YEAR -> selectedDate.year.toString()
             else -> t("all_time").takeUnless { it == "all_time" } ?: "All Time"
         }
@@ -392,7 +406,11 @@ fun AnalysisScreen(
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = if (transactionType == "expense") "Spending Breakdown" else "Income Breakdown",
+                            text = if (transactionType == "expense") {
+                                tr("analysis.spending_breakdown", "Spending Breakdown")
+                            } else {
+                                tr("analysis.income_breakdown", "Income Breakdown")
+                            },
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = mp.primary
@@ -400,7 +418,11 @@ fun AnalysisScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         CategoryDonutChart(
                             slices = slices,
-                            centerTitle = if (transactionType == "expense") "Expenses" else "Income",
+                            centerTitle = if (transactionType == "expense") {
+                                tr("summary.expenses", "Expenses")
+                            } else {
+                                tr("summary.income", "Income")
+                            },
                             centerValue = MoneyPalAnalytics.formatCurrency(totalForType, settings.currencySymbol),
                             onSliceClick = { slice -> selectedSlice = slice }
                         )
@@ -426,7 +448,7 @@ fun AnalysisScreen(
                         if (lineSeries.projectedMonthTotal != null) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Predicted month total: ${MoneyPalAnalytics.formatCurrency(lineSeries.projectedMonthTotal, settings.currencySymbol)}",
+                                text = "${tr("analysis.predicted_month_total", "Predicted month total")}: ${MoneyPalAnalytics.formatCurrency(lineSeries.projectedMonthTotal, settings.currencySymbol)}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Color(0xFFE67E22)
@@ -439,8 +461,14 @@ fun AnalysisScreen(
                             predictionData = lineSeries.predictionData,
                             actualLastIndex = lineSeries.actualLastIndex,
                             lineColor = if (transactionType == "expense") mp.expense else mp.income,
-                            actualLabel = if (transactionType == "expense") "Daily Spending" else "Daily Income",
-                            predictionLabel = "Prediction",
+                            actualLabel = if (transactionType == "expense") {
+                                tr("analysis.daily_spending", "Daily Spending")
+                            } else {
+                                tr("analysis.daily_income", "Daily Income")
+                            },
+                            predictionLabel = tr("analysis.prediction", "Prediction"),
+                            noDataLabel = tr("analysis.no_data_yet", "No data yet"),
+                            inspectHintLabel = tr("analysis.chart_inspect_hint", "Tap or hold & drag on chart to inspect values"),
                             tooltipTitles = lineSeries.tooltipTitles,
                             formatValue = { v -> MoneyPalAnalytics.formatCurrency(v, settings.currencySymbol) }
                         )
@@ -459,7 +487,7 @@ fun AnalysisScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Balance Calendar",
+                                text = tr("monthly_balance_calendar", "Balance Calendar"),
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = mp.primary
@@ -470,7 +498,16 @@ fun AnalysisScreen(
                                 daysData = calendarDays,
                                 selectedDay = selectedDay,
                                 onDayClick = { day -> selectedDay = if (selectedDay == day) null else day },
-                                currencySymbol = settings.currencySymbol
+                                currencySymbol = settings.currencySymbol,
+                                weekdayLabels = listOf(
+                                    tr("week_days.Sun", "Sun"),
+                                    tr("week_days.Mon", "Mon"),
+                                    tr("week_days.Tue", "Tue"),
+                                    tr("week_days.Wed", "Wed"),
+                                    tr("week_days.Thu", "Thu"),
+                                    tr("week_days.Fri", "Fri"),
+                                    tr("week_days.Sat", "Sat"),
+                                )
                             )
                         }
                     }
@@ -498,16 +535,19 @@ fun AnalysisScreen(
             val livePct = if (totalForType > 0.0) (liveTotal / totalForType * 100.0) else slice.percentage
             val isIncome = transactionType == "income"
             val amountColor = if (isIncome) mp.income else mp.expense
-            val countText = if (catTxs.size == 1) "1 transaction" else "${catTxs.size} transactions"
+            val countTemplate = tr("transactions_count_label", "{{count}} transaction(s)")
+            val countText = countTemplate.replace("{{count}}", catTxs.size.toString())
+            val todayLbl = tr("general.today", "Today")
+            val yesterdayLbl = tr("general.yesterday", "Yesterday")
 
-            val groupedByDate = remember(catTxs) {
+            val groupedByDate = remember(catTxs, appLocale, todayLbl, yesterdayLbl) {
                 catTxs.groupBy { it.date }
                     .entries
                     .sortedByDescending { it.key }
                     .map { (dateStr, list) ->
                         Triple(
                             dateStr,
-                            formatCategorySheetDate(dateStr),
+                            formatCategorySheetDate(dateStr, appLocale, todayLbl, yesterdayLbl),
                             list.sortedByDescending { it.createdAt }
                         )
                     }
@@ -575,7 +615,7 @@ fun AnalysisScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "$countText · ${String.format(Locale.US, "%.1f%%", livePct)} of ${if (isIncome) "income" else "spending"}",
+                                text = "$countText · ${String.format(Locale.US, "%.1f%%", livePct)} ${if (isIncome) tr("analysis.of_income", "of income") else tr("analysis.of_spending", "of spending")}",
                                 fontSize = 13.sp,
                                 color = mp.textSecondary,
                                 maxLines = 1,
@@ -626,7 +666,10 @@ fun AnalysisScreen(
                                 modifier = Modifier.padding(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                listOf(false to "Newest", true to "Highest").forEach { (highest, label) ->
+                                listOf(
+                                    false to tr("analysis.newest", "Newest"),
+                                    true to tr("analysis.highest", "Highest")
+                                ).forEach { (highest, label) ->
                                     val active = sortByHighest == highest
                                     Box(
                                         modifier = Modifier
@@ -701,7 +744,7 @@ fun AnalysisScreen(
                             items(sortedByHighest, key = { it.id }) { tx ->
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Text(
-                                        text = formatCategorySheetDate(tx.date),
+                                        text = formatCategorySheetDate(tx.date, appLocale, todayLbl, yesterdayLbl),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = mp.textSecondary,
@@ -730,30 +773,35 @@ fun AnalysisScreen(
     pendingDelete?.let { tx ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete Transaction") },
-            text = { Text("Are you sure you want to delete this transaction?") },
+            title = { Text(tr("transaction.delete_title", "Delete Transaction")) },
+            text = { Text(tr("transaction.delete_message", "Are you sure you want to delete this transaction?")) },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteTransaction(tx.id)
                     pendingDelete = null
                 }) {
-                    Text("Delete", color = mp.expense, fontWeight = FontWeight.Bold)
+                    Text(tr("categories.delete", "Delete"), color = mp.expense, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) { Text(tr("Cancel", "Cancel")) }
             }
         )
     }
 }
 
-private fun formatCategorySheetDate(dateStr: String): String {
+private fun formatCategorySheetDate(
+    dateStr: String,
+    locale: Locale,
+    todayLabel: String,
+    yesterdayLabel: String
+): String {
     val parsed = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: return dateStr
     val today = LocalDate.now()
-    val formatted = parsed.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault()))
+    val formatted = parsed.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", locale))
     return when (parsed) {
-        today -> "Today · $formatted"
-        today.minusDays(1) -> "Yesterday · $formatted"
+        today -> "$todayLabel · $formatted"
+        today.minusDays(1) -> "$yesterdayLabel · $formatted"
         else -> formatted
     }
 }

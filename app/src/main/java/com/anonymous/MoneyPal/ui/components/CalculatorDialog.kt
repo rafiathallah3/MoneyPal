@@ -1,42 +1,44 @@
 package com.anonymous.MoneyPal.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.anonymous.MoneyPal.ui.theme.LocalMoneyPalColors
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -44,6 +46,11 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 private const val MAX_CALC_DIGITS = 10
+
+private val CalcCoralRed = Color(0xFFFF6B6B)
+private val CalcEmeraldGreen = Color(0xFF28A745)
+private val CalcSlateGreyLight = Color(0xFF6C757D)
+private val CalcSlateGreyDark = Color(0xFF4B5563)
 
 private data class CalcDialogState(
     val display: String = "0",
@@ -184,15 +191,40 @@ private fun CalcDialogState.backspace(): CalcDialogState {
 
 private fun CalcDialogState.clear(): CalcDialogState = CalcDialogState()
 
+/**
+ * Bottom-anchored Calculator matching the original MoneyPal Calculator.tsx:
+ * - Elevated display card with right-aligned blue currency label, bold 34sp amount,
+ *   expression preview, and blinking red feedback on the 10-digit limit.
+ * - Left vertical operator column (÷, ×, -, +) turning bright blue when active.
+ * - Right 3x4 number keypad with coral-red backspace (⌫).
+ * - Full-width emerald green equals (=) button.
+ * - Bottom slate-grey Clear and bright blue Confirm action buttons.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalculatorDialog(
     initialValue: String,
     currencySymbol: String,
     title: String,
+    clearLabel: String = "Clear",
+    confirmLabel: String = "Confirm",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
+    val mp = LocalMoneyPalColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var state by remember(initialValue) { mutableStateOf(initialCalcState(initialValue)) }
+    var overLimitPulse by remember { mutableIntStateOf(0) }
+    val blinkAlpha = remember { Animatable(1f) }
+
+    LaunchedEffect(overLimitPulse) {
+        if (overLimitPulse > 0) {
+            repeat(2) {
+                blinkAlpha.animateTo(0.25f, animationSpec = tween(90))
+                blinkAlpha.animateTo(1f, animationSpec = tween(90))
+            }
+        }
+    }
 
     val expressionPreview = remember(state.accumulator, state.pendingOp) {
         if (state.accumulator != null && state.pendingOp != null) {
@@ -202,283 +234,250 @@ fun CalculatorDialog(
         }
     }
 
-    Dialog(
+    val sheetBg = if (mp.isDark) Color(0xFF1A202C) else Color(0xFFF8F9FA)
+    val cardBg = if (mp.isDark) Color(0xFF2B3447) else Color.White
+    val keyBg = if (mp.isDark) Color(0xFF2D3748) else Color.White
+    val clearBtnBg = if (mp.isDark) CalcSlateGreyDark else CalcSlateGreyLight
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        sheetState = sheetState,
+        containerColor = sheetBg,
+        scrimColor = Color.Black.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
     ) {
-        Surface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
+            // Elevated Display Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = cardBg,
+                shadowElevation = 4.dp,
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.End,
                 ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Display panel
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.End,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = expressionPreview.ifEmpty { " " },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = mp.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = currencySymbol,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = mp.primary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formatDisplayWithGrouping(state.display),
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (state.overLimit) mp.expense else mp.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(blinkAlpha.value),
+                    )
+                    if (expressionPreview.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = expressionPreview,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = mp.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Calculator Body: Left Operator Column + Right 3x4 Number Pad
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // Left vertical operations column
+                Column(
+                    modifier = Modifier.width(72.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    listOf("÷", "×", "-", "+").forEach { op ->
+                        val isActive = state.pendingOp == op
+                        Surface(
+                            onClick = { state = state.inputOperator(op) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (isActive) mp.primary else keyBg,
+                            shadowElevation = 3.dp,
                         ) {
-                            Text(
-                                text = currencySymbol,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = formatDisplayWithGrouping(state.display),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (state.overLimit) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.weight(1f),
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = op,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isActive) Color.White else mp.textSecondary,
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Utility row: C and =
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Right 3x4 Number Keypad
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    FilledTonalButton(
-                        onClick = { state = state.clear() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        ),
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Text(
-                            text = "C",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    FilledTonalButton(
-                        onClick = { state = state.evaluate() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Text(
-                            text = "=",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // 4x4 Calculator Keypad
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CalcRow(
-                        keys = listOf("7", "8", "9", "÷"),
-                        activeOp = state.pendingOp,
-                        onDigit = { state = state.inputDigit(it) },
-                        onOperator = { state = state.inputOperator(it) },
-                        onBackspace = { state = state.backspace() },
+                    val rows = listOf(
+                        listOf("7", "8", "9"),
+                        listOf("4", "5", "6"),
+                        listOf("1", "2", "3"),
+                        listOf(".", "0", "⌫"),
                     )
-                    CalcRow(
-                        keys = listOf("4", "5", "6", "×"),
-                        activeOp = state.pendingOp,
-                        onDigit = { state = state.inputDigit(it) },
-                        onOperator = { state = state.inputOperator(it) },
-                        onBackspace = { state = state.backspace() },
-                    )
-                    CalcRow(
-                        keys = listOf("1", "2", "3", "-"),
-                        activeOp = state.pendingOp,
-                        onDigit = { state = state.inputDigit(it) },
-                        onOperator = { state = state.inputOperator(it) },
-                        onBackspace = { state = state.backspace() },
-                    )
-                    CalcRow(
-                        keys = listOf(".", "0", "⌫", "+"),
-                        activeOp = state.pendingOp,
-                        onDigit = { state = state.inputDigit(it) },
-                        onOperator = { state = state.inputOperator(it) },
-                        onBackspace = { state = state.backspace() },
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Footer actions: Cancel / OK
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            text = "Cancel",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            val finalState = state.evaluate()
-                            val numeric = (finalState.display.toDoubleOrNull() ?: 0.0)
-                                .coerceAtLeast(0.0)
-                            onConfirm(formatPlainNumber(numeric))
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            text = "OK",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                    rows.forEach { rowKeys ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            rowKeys.forEach { key ->
+                                val isDelete = key == "⌫"
+                                Surface(
+                                    onClick = {
+                                        if (isDelete) {
+                                            state = state.backspace()
+                                        } else {
+                                            val next = state.inputDigit(key)
+                                            if (next.overLimit) overLimitPulse++
+                                            state = next
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(56.dp),
+                                    shape = RoundedCornerShape(15.dp),
+                                    color = if (isDelete) CalcCoralRed else keyBg,
+                                    shadowElevation = 3.dp,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (isDelete) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                                                contentDescription = "Backspace",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = key,
+                                                fontSize = 24.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = mp.text,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun CalcRow(
-    keys: List<String>,
-    activeOp: String?,
-    onDigit: (String) -> Unit,
-    onOperator: (String) -> Unit,
-    onBackspace: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        keys.forEach { key ->
-            val isOperator = key in setOf("÷", "×", "-", "+")
-            val isSelectedOp = isOperator && key == activeOp
+            Spacer(modifier = Modifier.height(10.dp))
 
-            val containerColor = when {
-                isSelectedOp -> MaterialTheme.colorScheme.primary
-                isOperator -> MaterialTheme.colorScheme.primaryContainer
-                key == "⌫" -> MaterialTheme.colorScheme.surfaceContainerHigh
-                else -> MaterialTheme.colorScheme.surfaceContainerLow
-            }
-            val contentColor = when {
-                isSelectedOp -> MaterialTheme.colorScheme.onPrimary
-                isOperator -> MaterialTheme.colorScheme.onPrimaryContainer
-                else -> MaterialTheme.colorScheme.onSurface
-            }
-
-            FilledTonalButton(
-                onClick = {
-                    when {
-                        key == "⌫" -> onBackspace()
-                        isOperator -> onOperator(key)
-                        else -> onDigit(key)
-                    }
-                },
+            // Full-width Emerald Green Equals Button
+            Surface(
+                onClick = { state = state.evaluate() },
                 modifier = Modifier
-                    .weight(1f)
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = containerColor,
-                    contentColor = contentColor,
-                ),
-                contentPadding = PaddingValues(0.dp),
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(15.dp),
+                color = CalcEmeraldGreen,
+                shadowElevation = 3.dp,
             ) {
-                if (key == "⌫") {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                        contentDescription = "Backspace",
-                        modifier = Modifier.size(20.dp),
-                    )
-                } else {
+                Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = key,
-                        fontSize = if (isOperator) 22.sp else 20.sp,
-                        fontWeight = if (isOperator) FontWeight.Bold else FontWeight.SemiBold,
+                        text = "=",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
                     )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Bottom Action Row: Clear (Slate Grey) & Confirm (Vibrant Blue)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    onClick = { state = state.clear() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    color = clearBtnBg,
+                    shadowElevation = 2.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = clearLabel,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        val finalState = state.evaluate()
+                        val numeric = (finalState.display.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+                        onConfirm(formatPlainNumber(numeric))
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    color = mp.primary,
+                    shadowElevation = 2.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = confirmLabel,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                    }
                 }
             }
         }

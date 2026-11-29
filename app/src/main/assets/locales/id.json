@@ -38,12 +38,29 @@
 		"privacy_sub": "Baca ketentuan privasi kami",
 		"select_currency": "Pilih Mata Uang",
 		"select_language": "Pilih Bahasa",
-		"privacy_text": "Kami menghormati privasi Anda. Data Anda hanya disimpan di perangkat Anda dan tidak pernah dibagikan kepada pihak ketiga."
+		"privacy_text": "Kami menghormati privasi Anda. Data Anda hanya disimpan di perangkat Anda dan tidak pernah dibagikan kepada pihak ketiga.",
+		"theme": "Tema",
+		"theme_sub": "Pilih tampilan aplikasi",
+		"theme_system": "Ikuti Sistem",
+		"theme_light": "Terang",
+		"theme_dark": "Gelap",
+		"reminder_time": "Waktu Pengingat",
+		"notification_time": "Waktu Notifikasi",
+		"setup_pin": "Atur PIN",
+		"verify_pin": "Verifikasi PIN",
+		"setup_pin_desc": "Masukkan 4 digit PIN untuk mengunci aplikasi",
+		"verify_pin_desc": "Masukkan PIN saat ini untuk menonaktifkan layar kunci"
 	},
 	"general": {
 		"close": "Tutup",
 		"version": "Versi",
-		"developed_by": "Dikembangkan oleh Rafi"
+		"developed_by": "Dikembangkan oleh Rafi",
+		"all": "Semua",
+		"add": "Tambah",
+		"ok": "OK",
+		"today": "Hari Ini",
+		"yesterday": "Kemarin",
+		"loading_ad": "Memuat iklan..."
 	},
 	"restore": {
 		"invalid_file_title": "File Tidak Valid",
@@ -71,7 +88,8 @@
 		"restoring": "Memulihkan...",
 		"restore_now": "Pulihkan Sekarang",
 		"restoring_images": "Memulihkan gambar: {{current}}/{{total}}",
-		"adding_transaction": "Menambahkan transaksi: {{current}}/{{total}}"
+		"adding_transaction": "Menambahkan transaksi: {{current}}/{{total}}",
+		"restore_from_drive": "Pulihkan dari Google Drive"
 	},
 	"export": {
 		"no_data_title": "Tidak Ada Data",
@@ -86,7 +104,8 @@
 			"7days": "7 Hari Terakhir",
 			"month": "Bulan Lalu",
 			"all": "Semua Waktu",
-			"custom": "Rentang Kustom"
+			"custom": "Rentang Kustom",
+			"30days": "30 Hari"
 		},
 		"export_records": "Ekspor Catatan",
 		"total_transactions": "Total Transaksi",
@@ -122,7 +141,10 @@
 		"backup_desc": "Ini akan menyimpan semua transaksi, kategori khusus, dan gambar Anda ke dalam satu file. Anda dapat memulihkannya nanti dari halaman Pulihkan.",
 		"export_file_location": "File ekspor akan berada di folder Unduhan Anda",
 		"backing_up": "Mencadangkan...",
-		"backup_now": "Cadangkan Sekarang"
+		"backup_now": "Cadangkan Sekarang",
+		"last_drive_sync": "Sinkronisasi Drive Terakhir",
+		"not_synced_yet": "Belum disinkronkan",
+		"backup_to_drive": "Cadangkan ke Google Drive"
 	},
 	"monthly_balance_calendar": "Kalender Saldo Bulanan",
 	"expense_analysis": "Analisis Pengeluaran",
@@ -174,7 +196,8 @@
 		"default_expense_categories": "Kategori Pengeluaran Default",
 		"default_income_categories": "Kategori Pemasukan Default",
 		"custom_categories": "Kategori Kustom",
-		"no_custom_categories": "Belum ada kategori kustom."
+		"no_custom_categories": "Belum ada kategori kustom.",
+		"no_custom_categories_hint": "Belum ada kategori kustom. Ketuk Tambah atau + untuk membuat."
 	},
 	"no_transactions_for_this_summary_mode": "Tidak ada transaksi untuk periode ini.",
 	"tap_add_button_to_add_first_transaction": "Ketuk tombol + untuk menambahkan transaksi pertama Anda",
@@ -306,5 +329,27 @@
 	"total_for_period": "Total Periode",
 	"transactions_count_label": "{{count}} transaksi",
 	"share_of_total": "Porsi dari Total",
-	"no_transactions_for_category": "Tidak ada transaksi untuk kategori ini pada periode ini."
+	"no_transactions_for_category": "Tidak ada transaksi untuk kategori ini pada periode ini.",
+	"transaction": {
+		"delete_title": "Hapus Transaksi",
+		"delete_message": "Apakah Anda yakin ingin menghapus transaksi ini?",
+		"search_placeholder": "Cari judul, kategori, atau catatan..."
+	},
+	"analysis": {
+		"spending_breakdown": "Rincian Pengeluaran",
+		"income_breakdown": "Rincian Pemasukan",
+		"daily_spending": "Pengeluaran Harian",
+		"daily_income": "Pemasukan Harian",
+		"prediction": "Prediksi",
+		"predicted_month_total": "Prediksi total bulan ini",
+		"avg_short": "Rata-rata",
+		"tx_singular": "transaksi",
+		"tx_plural": "transaksi",
+		"newest": "Terbaru",
+		"highest": "Tertinggi",
+		"of_income": "dari pemasukan",
+		"of_spending": "dari pengeluaran",
+		"no_data_yet": "Belum ada data",
+		"chart_inspect_hint": "Ketuk atau tahan & geser grafik untuk melihat nilai"
+	}
 }

@@ -98,15 +98,15 @@ fun PreferencesScreen(
     var editHour by remember(settings.reminderHour) { mutableIntStateOf(settings.reminderHour) }
     var editMinute by remember(settings.reminderMinute) { mutableIntStateOf(settings.reminderMinute) }
 
+    fun tr(key: String, fallback: String): String = t(key).takeUnless { it == key } ?: fallback
+
     val lockScreenEnabled = settings.pin.length == 4
     val currentLangLabel = LANGUAGES.find { it.code == settings.languageCode }?.label ?: "English"
     val currentThemeLabel = when (settings.themeMode) {
-        "dark" -> "Dark"
-        "light" -> "Light"
-        else -> "System"
+        "dark" -> tr("preferences.theme_dark", "Dark")
+        "light" -> tr("preferences.theme_light", "Light")
+        else -> tr("preferences.theme_system", "System Default")
     }
-
-    fun tr(key: String, fallback: String): String = t(key).takeUnless { it == key } ?: fallback
 
     Column(
         modifier = Modifier
@@ -128,8 +128,8 @@ fun PreferencesScreen(
         ) {
             PreferenceRowCard(
                 icon = Icons.Rounded.Palette,
-                title = "Theme",
-                subtitle = "Choose app appearance",
+                title = tr("preferences.theme", "Theme"),
+                subtitle = tr("preferences.theme_sub", "Choose app appearance"),
                 trailingValue = currentThemeLabel,
                 onClick = { showThemeModal = true }
             )
@@ -208,7 +208,7 @@ fun PreferencesScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Notification Time: %02d:%02d".format(settings.reminderHour, settings.reminderMinute),
+                                text = "${tr("preferences.notification_time", "Notification Time")}: %02d:%02d".format(settings.reminderHour, settings.reminderMinute),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = mp.primary
@@ -291,13 +291,13 @@ fun PreferencesScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Version v${BuildConfig.VERSION_NAME.substringBefore("-")}",
+                    text = "${tr("general.version", "Version")} v${BuildConfig.VERSION_NAME.substringBefore("-")}",
                     fontSize = 14.sp,
                     color = mp.textSecondary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Developed by Rafi",
+                    text = tr("general.developed_by", "Developed by Rafi"),
                     fontSize = 13.sp,
                     fontStyle = FontStyle.Italic,
                     color = mp.textSecondary
@@ -309,10 +309,14 @@ fun PreferencesScreen(
     if (showThemeModal) {
         AlertDialog(
             onDismissRequest = { showThemeModal = false },
-            title = { Text("Theme", fontWeight = FontWeight.Bold, color = mp.primary) },
+            title = { Text(tr("preferences.theme", "Theme"), fontWeight = FontWeight.Bold, color = mp.primary) },
             text = {
                 Column {
-                    listOf("sistem" to "System Default", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+                    listOf(
+                        "sistem" to tr("preferences.theme_system", "System Default"),
+                        "light" to tr("preferences.theme_light", "Light"),
+                        "dark" to tr("preferences.theme_dark", "Dark")
+                    ).forEach { (key, label) ->
                         val selected = settings.themeMode == key
                         Row(
                             modifier = Modifier
@@ -332,7 +336,7 @@ fun PreferencesScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showThemeModal = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showThemeModal = false }) { Text(tr("general.close", "Close")) } }
         )
     }
 
@@ -362,7 +366,7 @@ fun PreferencesScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showCurrencyModal = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showCurrencyModal = false }) { Text(tr("general.close", "Close")) } }
         )
     }
 
@@ -392,14 +396,14 @@ fun PreferencesScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showLanguageModal = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showLanguageModal = false }) { Text(tr("general.close", "Close")) } }
         )
     }
 
     if (showTimeModal) {
         AlertDialog(
             onDismissRequest = { showTimeModal = false },
-            title = { Text("Reminder Time", fontWeight = FontWeight.Bold, color = mp.primary) },
+            title = { Text(tr("preferences.reminder_time", "Reminder Time"), fontWeight = FontWeight.Bold, color = mp.primary) },
             text = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -423,9 +427,9 @@ fun PreferencesScreen(
                 TextButton(onClick = {
                     onReminderChange(true, editHour, editMinute)
                     showTimeModal = false
-                }) { Text("Save", color = mp.primary, fontWeight = FontWeight.Bold) }
+                }) { Text(tr("Save", "Save"), color = mp.primary, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showTimeModal = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showTimeModal = false }) { Text(tr("Cancel", "Cancel")) } }
         )
     }
 
@@ -516,7 +520,11 @@ private fun PinSetupVerifyDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isSetup) "Set Up PIN" else "Verify PIN",
+                        text = if (isSetup) {
+                            t("preferences.setup_pin").takeUnless { it == "preferences.setup_pin" } ?: "Set Up PIN"
+                        } else {
+                            t("preferences.verify_pin").takeUnless { it == "preferences.verify_pin" } ?: "Verify PIN"
+                        },
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = mp.primary
@@ -529,9 +537,11 @@ private fun PinSetupVerifyDialog(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = if (isSetup) {
-                        "Enter a 4-digit PIN to lock your app"
+                        t("preferences.setup_pin_desc").takeUnless { it == "preferences.setup_pin_desc" }
+                            ?: "Enter a 4-digit PIN to lock your app"
                     } else {
-                        "Enter your current PIN to disable lock screen"
+                        t("preferences.verify_pin_desc").takeUnless { it == "preferences.verify_pin_desc" }
+                            ?: "Enter your current PIN to disable lock screen"
                     },
                     fontSize = 14.sp,
                     color = mp.textSecondary,
@@ -647,7 +657,8 @@ private fun PinSetupVerifyDialog(
                                                                 if (updated == existingPin) {
                                                                     onPinVerifiedToDisable()
                                                                 } else {
-                                                                    pinError = "Incorrect PIN. Try again."
+                                                                    pinError = t("lockscreen.incorrect_pin").takeUnless { it == "lockscreen.incorrect_pin" }
+                                                                        ?: "Incorrect PIN. Try again."
                                                                     currentPin = ""
                                                                 }
                                                             }

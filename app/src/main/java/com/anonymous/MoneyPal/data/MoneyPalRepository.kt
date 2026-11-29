@@ -6,6 +6,7 @@ import android.util.Base64
 import com.anonymous.MoneyPal.data.local.AppDatabase
 import com.anonymous.MoneyPal.data.local.BudgetEntity
 import com.anonymous.MoneyPal.data.local.CategoryEntity
+import com.anonymous.MoneyPal.data.local.LegacyAsyncStorageMigrator
 import com.anonymous.MoneyPal.data.local.SettingsStore
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
@@ -46,6 +47,81 @@ class MoneyPalRepository(
     val customCategories: Flow<List<CategoryEntity>> = categoryDao.observeAll()
     val budgets: Flow<List<BudgetEntity>> = budgetDao.observeAll()
     val settings: Flow<UserSettings> = settingsStore.settings
+
+    suspend fun migrateLegacyV1DataIfNeeded(): Boolean = withContext(Dispatchers.IO) {
+        if (settingsStore.isLegacyV1Migrated()) return@withContext false
+
+        val rawEntries = LegacyAsyncStorageMigrator.readRkStorage(context)
+        if (rawEntries.isEmpty()) {
+            settingsStore.setLegacyV1Migrated(true)
+            return@withContext false
+        }
+
+        val legacy = LegacyAsyncStorageMigrator.parseLegacyMap(rawEntries)
+        if (!legacy.hasAnyData) {
+            settingsStore.setLegacyV1Migrated(true)
+            return@withContext false
+        }
+
+        val existingTxIds = transactionDao.getAll().map { it.id }.toSet()
+        val existingCatIds = categoryDao.getAll().map { it.id }.toSet()
+        val existingBudgetKeys = budgetDao.getAll()
+            .map { Triple(it.monthKey, it.categoryId, it.isDefault) }
+            .toSet()
+        val currentSettings = settingsStore.getCurrentSettings()
+
+        val plan = LegacyAsyncStorageMigrator.planMerge(
+            legacy = legacy,
+            existingTransactionIds = existingTxIds,
+            existingCategoryIds = existingCatIds,
+            existingBudgetKeys = existingBudgetKeys,
+            currentSettings = currentSettings,
+        )
+
+        if (plan.categoriesToInsert.isNotEmpty()) {
+            categoryDao.insertIgnoreAll(plan.categoriesToInsert)
+        }
+        if (plan.transactionsToInsert.isNotEmpty()) {
+            transactionDao.insertIgnoreAll(plan.transactionsToInsert)
+        }
+        if (plan.budgetsToInsert.isNotEmpty()) {
+            budgetDao.insertIgnoreAll(plan.budgetsToInsert)
+        }
+
+        val merged = plan.mergedSettings
+        if (merged.themeMode != currentSettings.themeMode) {
+            settingsStore.setThemeMode(merged.themeMode)
+        }
+        if (merged.currencySymbol != currentSettings.currencySymbol) {
+            settingsStore.setCurrencySymbol(merged.currencySymbol)
+        }
+        if (merged.languageCode != currentSettings.languageCode) {
+            settingsStore.setLanguageCode(merged.languageCode)
+        }
+        if (merged.pin != currentSettings.pin) {
+            settingsStore.setPin(merged.pin, merged.pinHint)
+        }
+        if (merged.reminderEnabled != currentSettings.reminderEnabled ||
+            merged.reminderHour != currentSettings.reminderHour ||
+            merged.reminderMinute != currentSettings.reminderMinute
+        ) {
+            settingsStore.setReminder(
+                merged.reminderEnabled,
+                merged.reminderHour,
+                merged.reminderMinute
+            )
+            if (plan.shouldScheduleReminder) {
+                DailyReminderScheduler.scheduleDailyReminder(context, merged.reminderHour, merged.reminderMinute)
+            }
+        }
+        if (merged.hasLaunched && !currentSettings.hasLaunched) {
+            settingsStore.setHasLaunched(true)
+        }
+
+        settingsStore.setLegacyV1Migrated(true)
+        refreshWidget()
+        true
+    }
 
     suspend fun upsertTransaction(transaction: TransactionEntity) {
         transactionDao.upsert(transaction)

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anonymous.MoneyPal.data.DefaultCategories
+import com.anonymous.MoneyPal.data.LocalizationManager
 import com.anonymous.MoneyPal.data.local.BudgetEntity
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.TransactionEntity
@@ -104,8 +105,12 @@ fun BudgetScreen(
         MoneyPalAnalytics.resolveBudgetLimit(budgets, monthKey, "all") ?: 0.0
     }
 
-    val monthLabel = remember(selectedMonth) {
-        selectedMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+    val appLocale = remember(settings.languageCode) {
+        LocalizationManager.localeForLanguage(settings.languageCode)
+    }
+
+    val monthLabel = remember(selectedMonth, appLocale) {
+        selectedMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", appLocale))
     }
 
     Column(
@@ -401,7 +406,9 @@ fun BudgetScreen(
         CalculatorDialog(
             initialValue = editValue,
             currencySymbol = settings.currencySymbol,
-            title = editingTarget?.second ?: "Budget",
+            title = editingTarget?.second ?: t("Monthly Budget").ifBlank { "Budget" },
+            clearLabel = t("calculator.clear").takeUnless { it == "calculator.clear" } ?: "Clear",
+            confirmLabel = t("calculator.confirm").takeUnless { it == "calculator.confirm" } ?: "Confirm",
             onDismiss = { showCalculator = false },
             onConfirm = { result ->
                 editValue = result

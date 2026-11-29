@@ -38,12 +38,29 @@
 		"privacy_sub": "Lee ami-nia termus privasidade",
 		"select_currency": "Hili Moeda",
 		"select_language": "Hili Lian",
-		"privacy_text": "Ami respeita ita-boot nia privasidade. Ita-boot nia dadus rai de'it iha ita-boot nia dispozitivu no nunka fahe ho parte datoluk sira."
+		"privacy_text": "Ami respeita ita-boot nia privasidade. Ita-boot nia dadus rai de'it iha ita-boot nia dispozitivu no nunka fahe ho parte datoluk sira.",
+		"theme": "Tema",
+		"theme_sub": "Hili aparensia aplikasaun",
+		"theme_system": "Padraun Sistema",
+		"theme_light": "Naroman",
+		"theme_dark": "Nakukun",
+		"reminder_time": "Oras Lembra",
+		"notification_time": "Oras Notifikasaun",
+		"setup_pin": "Konfigura PIN",
+		"verify_pin": "Verifika PIN",
+		"setup_pin_desc": "Hatama PIN díjitu 4 atu xave aplikasaun",
+		"verify_pin_desc": "Hatama ita-nia PIN atuál atu dezativa xave ekran"
 	},
 	"general": {
 		"close": "Taka",
 		"version": "Versaun",
-		"developed_by": "Dezenvolve husi Rafi"
+		"developed_by": "Dezenvolve husi Rafi",
+		"all": "Hotu-hotu",
+		"add": "Aumenta",
+		"ok": "OK",
+		"today": "Ohin",
+		"yesterday": "Horiseik",
+		"loading_ad": "Karega anúnsiu..."
 	},
 	"restore": {
 		"invalid_file_title": "File La Validu",
@@ -71,7 +88,8 @@
 		"restoring": "Ibinabalik...",
 		"restore_now": "Ibalik Ngayon",
 		"restoring_images": "Ibinabalik ang mga larawan: {{current}}/{{total}}",
-		"adding_transaction": "Idinaragdag ang transaksyon: {{current}}/{{total}}"
+		"adding_transaction": "Idinaragdag ang transaksyon: {{current}}/{{total}}",
+		"restore_from_drive": "Restaura husi Google Drive"
 	},
 	"export": {
 		"no_data_title": "Laiha Dadus",
@@ -86,7 +104,8 @@
 			"7days": "Loron 7 Ikus",
 			"month": "Fulan Kotuk",
 			"all": "Tempu Hotu",
-			"custom": "Intervalo Kustomizadu"
+			"custom": "Intervalo Kustomizadu",
+			"30days": "Loron 30"
 		},
 		"export_records": "Esporta Rejistu",
 		"total_transactions": "Totál Tranzasaun",
@@ -122,7 +141,10 @@
 		"backup_desc": "Ida ne'e sei rai ita-nia tranzasaun hotu, kategoria kustomizadu, no imajen ba file ida deit. Ita bele restaura fali iha futuru husi pajina Restaura.",
 		"export_file_location": "File esportasaun sei iha pasta Download",
 		"backing_up": "Halo hela Backup...",
-		"backup_now": "Halo Backup Agora"
+		"backup_now": "Halo Backup Agora",
+		"last_drive_sync": "Sinkronizasaun Drive Ikus",
+		"not_synced_yet": "Seidauk sinkroniza",
+		"backup_to_drive": "Backup ba Google Drive"
 	},
 	"monthly_balance_calendar": "Kalendáriu Balansu Mensál",
 	"expense_analysis": "Pagsusuri ng Gastusin",
@@ -174,7 +196,8 @@
 		"default_expense_categories": "Kategoria Despeza Padraun",
 		"default_income_categories": "Kategoria Rendimentu Padraun",
 		"custom_categories": "Kategoria Kustomizadu",
-		"no_custom_categories": "Seidauk iha kategoria kustomizadu."
+		"no_custom_categories": "Seidauk iha kategoria kustomizadu.",
+		"no_custom_categories_hint": "Seidauk iha kategoria personalizada. Klik Aumenta ka + atu kria ida."
 	},
 	"no_transactions_for_this_summary_mode": "Laiha tranzasaun ba periodu ida ne'e.",
 	"tap_add_button_to_add_first_transaction": "Toka butaun + hodi adisiona tranzasaun primeiru",
@@ -306,5 +329,27 @@
 	"total_for_period": "Total iha Periodu",
 	"transactions_count_label": "{{count}} tranzasaun",
 	"share_of_total": "Persentazen",
-	"no_transactions_for_category": "Laiha tranzasaun ba kategoria ida ne'e iha periodu ida ne'e."
+	"no_transactions_for_category": "Laiha tranzasaun ba kategoria ida ne'e iha periodu ida ne'e.",
+	"transaction": {
+		"delete_title": "Hamoos Transasaun",
+		"delete_message": "Ita serteza hakarak hamoos transasaun ida-ne'e?",
+		"search_placeholder": "Buka títulu, kategoria, ka nota..."
+	},
+	"analysis": {
+		"spending_breakdown": "Detallu Despeza",
+		"income_breakdown": "Detallu Rendimentu",
+		"daily_spending": "Despeza Loron-loron",
+		"daily_income": "Rendimentu Loron-loron",
+		"prediction": "Previzaun",
+		"predicted_month_total": "Totál previstu ba fulan ne'e",
+		"avg_short": "Média",
+		"tx_singular": "tx",
+		"tx_plural": "txs",
+		"newest": "Foun liu",
+		"highest": "Aas liu",
+		"of_income": "husi rendimentu",
+		"of_spending": "husi despeza",
+		"no_data_yet": "Seidauk iha dadus",
+		"chart_inspect_hint": "Klik ka kaer no dada iha gráfiku atu haree valór"
+	}
 }

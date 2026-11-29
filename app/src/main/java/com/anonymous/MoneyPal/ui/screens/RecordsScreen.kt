@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anonymous.MoneyPal.data.LocalizationManager
 import com.anonymous.MoneyPal.data.local.CategoryEntity
 import com.anonymous.MoneyPal.data.local.TransactionEntity
 import com.anonymous.MoneyPal.data.local.UserSettings
@@ -79,6 +80,8 @@ fun RecordsScreen(
     transactions: List<TransactionEntity>,
     customCategories: List<CategoryEntity>,
     settings: UserSettings,
+    selectedDate: LocalDate = LocalDate.now(),
+    onSelectedDateChange: (LocalDate) -> Unit = {},
     t: (String) -> String,
     onOpenDrawer: () -> Unit,
     onOpenAllTransactions: () -> Unit,
@@ -88,7 +91,6 @@ fun RecordsScreen(
     val mp = LocalMoneyPalColors.current
     val scope = rememberCoroutineScope()
     var summaryMode by remember { mutableStateOf(SummaryMode.DAY) }
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     // 0f = collapsed (below summary card), 1f = expanded (flush below blue header)
     val expandProgress = remember { Animatable(0f) }
     var collapsedOffsetPx by remember { mutableFloatStateOf(1f) }
@@ -101,14 +103,18 @@ fun RecordsScreen(
     }
     val summary = remember(filtered) { MoneyPalAnalytics.summarizeList(filtered) }
 
-    val grouped = remember(filtered, summaryMode) {
+    val appLocale = remember(settings.languageCode) {
+        LocalizationManager.localeForLanguage(settings.languageCode)
+    }
+
+    val grouped = remember(filtered, summaryMode, appLocale) {
         when (summaryMode) {
             SummaryMode.DAY -> emptyList()
             SummaryMode.MONTH -> filtered.groupBy { it.date }.entries
                 .sortedByDescending { it.key }
                 .map { (dateStr, list) ->
                     val label = runCatching {
-                        LocalDate.parse(dateStr).format(DateTimeFormatter.ofPattern("MMMM d", Locale.getDefault()))
+                        LocalDate.parse(dateStr).format(DateTimeFormatter.ofPattern("MMMM d", appLocale))
                     }.getOrDefault(dateStr)
                     label to list
                 }
@@ -116,7 +122,7 @@ fun RecordsScreen(
                 .sortedByDescending { it.key }
                 .map { (ym, list) ->
                     val label = runCatching {
-                        LocalDate.parse("$ym-01").format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+                        LocalDate.parse("$ym-01").format(DateTimeFormatter.ofPattern("MMMM yyyy", appLocale))
                     }.getOrDefault(ym)
                     label to list
                 }
@@ -124,12 +130,12 @@ fun RecordsScreen(
         }
     }
 
-    val dateLabel = remember(selectedDate, summaryMode) {
+    val dateLabel = remember(selectedDate, summaryMode, appLocale) {
         when (summaryMode) {
-            SummaryMode.DAY -> selectedDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault()))
-            SummaryMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+            SummaryMode.DAY -> selectedDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", appLocale))
+            SummaryMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", appLocale))
             SummaryMode.YEAR -> selectedDate.year.toString()
-            SummaryMode.ALL -> "All Time"
+            SummaryMode.ALL -> t("all_time").takeUnless { it == "all_time" } ?: "All Time"
         }
     }
 
@@ -159,12 +165,12 @@ fun RecordsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = {
-                            selectedDate = when (summaryMode) {
+                            onSelectedDateChange(when (summaryMode) {
                                 SummaryMode.DAY -> selectedDate.minusDays(1)
                                 SummaryMode.MONTH -> selectedDate.minusMonths(1)
                                 SummaryMode.YEAR -> selectedDate.minusYears(1)
                                 SummaryMode.ALL -> selectedDate
-                            }
+                            })
                         }) {
                             Icon(
                                 imageVector = Icons.Rounded.ChevronLeft,
@@ -188,12 +194,12 @@ fun RecordsScreen(
                                 .padding(vertical = 6.dp)
                         )
                         IconButton(onClick = {
-                            selectedDate = when (summaryMode) {
+                            onSelectedDateChange(when (summaryMode) {
                                 SummaryMode.DAY -> selectedDate.plusDays(1)
                                 SummaryMode.MONTH -> selectedDate.plusMonths(1)
                                 SummaryMode.YEAR -> selectedDate.plusYears(1)
                                 SummaryMode.ALL -> selectedDate
-                            }
+                            })
                         }) {
                             Icon(
                                 imageVector = Icons.Rounded.ChevronRight,
@@ -497,13 +503,15 @@ fun RecordsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { millis ->
-                        selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                        onSelectedDateChange(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
                     }
                     showDatePicker = false
-                }) { Text("OK") }
+                }) { Text(t("general.ok").takeUnless { it == "general.ok" } ?: "OK") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(t("Cancel").takeUnless { it == "Cancel" } ?: "Cancel")
+                }
             }
         ) {
             DatePicker(state = pickerState)
@@ -513,18 +521,24 @@ fun RecordsScreen(
     pendingDelete?.let { tx ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete Transaction") },
-            text = { Text("Are you sure you want to delete this transaction?") },
+            title = { Text(t("transaction.delete_title").takeUnless { it == "transaction.delete_title" } ?: "Delete Transaction") },
+            text = { Text(t("transaction.delete_message").takeUnless { it == "transaction.delete_message" } ?: "Are you sure you want to delete this transaction?") },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteTransaction(tx.id)
                     pendingDelete = null
                 }) {
-                    Text("Delete", color = mp.expense, fontWeight = FontWeight.Bold)
+                    Text(
+                        t("categories.delete").takeUnless { it == "categories.delete" } ?: "Delete",
+                        color = mp.expense,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(t("Cancel").takeUnless { it == "Cancel" } ?: "Cancel")
+                }
             }
         )
     }

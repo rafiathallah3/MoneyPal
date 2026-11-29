@@ -38,12 +38,29 @@
 		"privacy_sub": "Read our privacy terms",
 		"select_currency": "Select Currency",
 		"select_language": "Select Language",
-		"privacy_text": "We respect your privacy. Your data is stored only on your device and is never shared with third parties."
+		"privacy_text": "We respect your privacy. Your data is stored only on your device and is never shared with third parties.",
+		"theme": "Theme",
+		"theme_sub": "Choose app appearance",
+		"theme_system": "System Default",
+		"theme_light": "Light",
+		"theme_dark": "Dark",
+		"reminder_time": "Reminder Time",
+		"notification_time": "Notification Time",
+		"setup_pin": "Set Up PIN",
+		"verify_pin": "Verify PIN",
+		"setup_pin_desc": "Enter a 4-digit PIN to lock your app",
+		"verify_pin_desc": "Enter your current PIN to disable lock screen"
 	},
 	"general": {
 		"close": "Close",
 		"version": "Version",
-		"developed_by": "Developed by Rafi"
+		"developed_by": "Developed by Rafi",
+		"all": "All",
+		"add": "Add",
+		"ok": "OK",
+		"today": "Today",
+		"yesterday": "Yesterday",
+		"loading_ad": "Loading ad..."
 	},
 	"restore": {
 		"invalid_file_title": "Invalid File",
@@ -71,7 +88,8 @@
 		"restoring": "Restoring...",
 		"restore_now": "Restore Now",
 		"restoring_images": "Restoring images: {{current}}/{{total}}",
-		"adding_transaction": "Adding transaction: {{current}}/{{total}}"
+		"adding_transaction": "Adding transaction: {{current}}/{{total}}",
+		"restore_from_drive": "Restore from Google Drive"
 	},
 	"export": {
 		"no_data_title": "No Data",
@@ -86,7 +104,8 @@
 			"7days": "Last 7 Days",
 			"month": "Last Month",
 			"all": "All Time",
-			"custom": "Custom Range"
+			"custom": "Custom Range",
+			"30days": "30 Days"
 		},
 		"export_records": "Export Records",
 		"total_transactions": "Total Transactions",
@@ -122,7 +141,10 @@
 		"backup_desc": "This will save all your transactions, custom categories, and images into a single file. You can restore it later from the Restore page.",
 		"export_file_location": "Export file will be in your Download folder",
 		"backing_up": "Backing Up...",
-		"backup_now": "Backup Now"
+		"backup_now": "Backup Now",
+		"last_drive_sync": "Last Drive Sync",
+		"not_synced_yet": "Not synced yet",
+		"backup_to_drive": "Backup to Google Drive"
 	},
 	"monthly_balance_calendar": "Monthly Balance Calendar",
 	"expense_analysis": "Expense Analysis",
@@ -174,7 +196,8 @@
 		"default_expense_categories": "Default Expense Categories",
 		"default_income_categories": "Default Income Categories",
 		"custom_categories": "Custom Categories",
-		"no_custom_categories": "No custom categories yet."
+		"no_custom_categories": "No custom categories yet.",
+		"no_custom_categories_hint": "No custom categories yet. Tap Add or + to create one."
 	},
 	"no_transactions_for_this_summary_mode": "No transactions for this period.",
 	"tap_add_button_to_add_first_transaction": "Tap the + button to add your first transaction",
@@ -306,5 +329,27 @@
 	"total_for_period": "Total in Period",
 	"transactions_count_label": "{{count}} transaction(s)",
 	"share_of_total": "Share of Total",
-	"no_transactions_for_category": "No transactions found for this category in this period."
+	"no_transactions_for_category": "No transactions found for this category in this period.",
+	"transaction": {
+		"delete_title": "Delete Transaction",
+		"delete_message": "Are you sure you want to delete this transaction?",
+		"search_placeholder": "Search title, category, or note..."
+	},
+	"analysis": {
+		"spending_breakdown": "Spending Breakdown",
+		"income_breakdown": "Income Breakdown",
+		"daily_spending": "Daily Spending",
+		"daily_income": "Daily Income",
+		"prediction": "Prediction",
+		"predicted_month_total": "Predicted month total",
+		"avg_short": "Avg",
+		"tx_singular": "tx",
+		"tx_plural": "txs",
+		"newest": "Newest",
+		"highest": "Highest",
+		"of_income": "of income",
+		"of_spending": "of spending",
+		"no_data_yet": "No data yet",
+		"chart_inspect_hint": "Tap or hold & drag on chart to inspect values"
+	}
 }
